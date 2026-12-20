@@ -176,8 +176,13 @@
 
 	phy-mode = "sgmii";
 
-	nvmem-cell-names = "mac-address";
-	nvmem-cells = <&macaddr_art_6 (0)>;
+	/*
+	 * No nvmem-cells here: the start of 0:art is erased on this board and
+	 * the factory MAC comes from tzparam (board.d sets the ethernet MACs).
+	 * A dangling nvmem cell also keeps the GMAC probe deferred forever if
+	 * the partition table (qcom,smem-part) has not been built, leaving
+	 * the board without any ethernet netdev.
+	 */
 
 	fixed-link {
 		speed = <1000>;
@@ -244,9 +249,6 @@
 				reg = <1>;
 				label = "wan";
 				phy-handle = <&qca8337_0>;
-
-				nvmem-cells = <&macaddr_art_0 (0)>;
-				nvmem-cell-names = "mac-address";
 			};
 
 			ethernet-port@2 {
