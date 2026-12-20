@@ -1105,10 +1105,11 @@ WAN/label MAC and derives LAN/eth0/lan1-3 as +0x10..+0x12 in the fourth
 octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and 5 GHz
 as +0x30. The first-boot defaults pin `br-lan` to the LAN MAC.
 
-The QCA8337 is at MDIO address 17: port 0 is the SGMII CPU port on GMAC1
-(`eth0`), port 1 WAN (PHY 0), ports 2/4/5 LAN1-3 (PHY 1/3/4). Like the
-GL-B3000 it stays on the `dsa` topology (`qca-8021q` tagger), so no board
-entry in `nss-dwmac.defaults` is needed. The radios use board ids 0x24
+The QCA8337 is at MDIO address 17: port 6 is the SGMII CPU port on GMAC1
+(`eth0`), port 1 WAN (PHY 0), ports 2/4/5 LAN1-3 (PHY 1/3/4); the switch's
+PHY 2 (port 3) is the second CPU link to the SoC GE PHY and stays unused.
+Like the GL-B3000 it stays on the `dsa` topology (`qca-8021q` tagger), so
+no board entry in `nss-dwmac.defaults` is needed. The radios use board ids 0x24
 (IPQ5018) and 0x60 (QCN6122), matched through the `qcom,board_id` DT
 override because QMI reports 0xff on this board; the board data is in
 `ipq-wifi-cmcc_rax3000q`. For the 256 MB limit the DTS shrinks `nss_region`

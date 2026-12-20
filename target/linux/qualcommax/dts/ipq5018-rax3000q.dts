@@ -227,8 +227,9 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 
-			ethernet-port@0 {
-				reg = <0>;
+			/* QCA8337 SerDes channel 0 -> GMAC1 (SGMII) */
+			ethernet-port@6 {
+				reg = <6>;
 				phy-mode = "sgmii";
 				ethernet = <&gmac1>;
 				qca,sgmii-enable-pll;
