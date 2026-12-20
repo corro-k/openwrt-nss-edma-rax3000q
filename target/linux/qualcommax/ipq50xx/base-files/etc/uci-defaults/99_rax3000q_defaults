@@ -24,6 +24,44 @@ EOF
 
 uci -q commit system
 
+# Seed the default wireless config before netifd starts. wifi config at boot
+# runs before the ath11k phys register, so without the radio sections here
+# netifd would start with an empty wireless config and the default enabled
+# APs would not be brought up when the phys appear later.
+if ! uci -q get wireless.radio0 >/dev/null 2>&1; then
+	uci -q batch <<-EOF
+		set wireless.radio0=wifi-device
+		set wireless.radio0.type='mac80211'
+		set wireless.radio0.path='platform/soc@0/c000000.wifi'
+		set wireless.radio0.band='2g'
+		set wireless.radio0.channel='1'
+		set wireless.radio0.htmode='HE20'
+		set wireless.radio0.country='CN'
+		set wireless.default_radio0=wifi-iface
+		set wireless.default_radio0.device='radio0'
+		set wireless.default_radio0.network='lan'
+		set wireless.default_radio0.mode='ap'
+		set wireless.default_radio0.ssid='RAX3000Q-2G'
+		set wireless.default_radio0.encryption='none'
+		set wireless.default_radio0.disabled='0'
+		set wireless.radio1=wifi-device
+		set wireless.radio1.type='mac80211'
+		set wireless.radio1.path='platform/soc@0/b00a040.wifi'
+		set wireless.radio1.band='5g'
+		set wireless.radio1.channel='36'
+		set wireless.radio1.htmode='HE80'
+		set wireless.radio1.country='CN'
+		set wireless.default_radio1=wifi-iface
+		set wireless.default_radio1.device='radio1'
+		set wireless.default_radio1.network='lan'
+		set wireless.default_radio1.mode='ap'
+		set wireless.default_radio1.ssid='RAX3000Q-5G'
+		set wireless.default_radio1.encryption='none'
+		set wireless.default_radio1.disabled='0'
+	EOF
+	uci -q commit wireless
+fi
+
 # Pin br-lan to the LAN base MAC. netifd's board.json network_device lookup
 # cannot carry the "br-lan" key (jshn rewrites the dash to an underscore when
 # the board.d scripts dump board.json back), and its bridge primary-port MAC

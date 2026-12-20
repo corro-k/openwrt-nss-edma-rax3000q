@@ -1,0 +1,23 @@
+#!/bin/sh
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+board=$(board_name)
+
+case "$board" in
+cmcc,rax3000q)
+	# Open, enabled default APs matching the earlier porting build.
+	# wifi config reads these board.json wlan.defaults entries and creates
+	# default_radio0/1 with disabled=0. A country is needed for the 5 GHz
+	# band to take the default SSID/encryption/disabled values.
+	ucidef_set_country "CN"
+	ucidef_set_wireless 2g "RAX3000Q-2G" none
+	ucidef_set_wireless 5g "RAX3000Q-5G" none
+	;;
+esac
+
+board_config_flush
+
+exit 0

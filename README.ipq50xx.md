@@ -1151,6 +1151,27 @@ to 8 MiB, sets `coherent_pool=512K` and `qcom,ath11k-fw-memory-mode = <2>`
 on both radios; the 256m group builds NSS low profile with 12.2-156
 firmware and enables `ATH11K_NSS_MEM_PROFILE_256M`.
 
+The `cmcc_rax3000q` device recipe carries the DEFAULT feature set on top of
+the OpenWrt router defaults: `luci` (plus `luci-app-nss` and
+`luci-app-usteer`), `wpad-mbedtls` replacing `wpad-basic-mbedtls` (full
+hostapd with 802.11k RRM neighbor/beacon reports, 802.11v BSS Transition /
+WNM and 802.11r fast BSS transition; UCI `ieee80211k`, `bss_transition`,
+`wnm_sleep_mode`, `ieee80211r`, `mobility_domain` and `ft_*` options are
+rendered into the hostapd config), `usteer`, `nss-tools-dwmac`
+(`nss-status`), `nssinfo`, `kmod-qca-nss-drv-pppoe` and `zram-swap`
+(`kmod-zram`; 86 MiB zram swap with lzo-rle on the 256 MB board). NSS
+handles the wired LAN/DSA and VLAN upper nodes, Wi-Fi VAPs, ECM NAT/IPv4/IPv6
+acceleration and the PPPoE manager. On first boot the default Wi-Fi
+configuration keeps the earlier porting build's scheme: both radios are
+enabled as open APs with SSIDs `RAX3000Q-2G` (2.4 GHz) and `RAX3000Q-5G`
+(5 GHz). `board.d/04_defaults` publishes them as `wlan.defaults.ssids`
+(encryption `none`, country `CN`) and `99_rax3000q_defaults` seeds the
+`radio0`/`radio1` and `default_radio*` sections into `/etc/config/wireless`
+at first boot, before netifd starts: `wifi config` runs before the ath11k
+phys register, so without that seed netifd would start with an empty
+wireless config and not bring the enabled APs up when the phys appear.
+The `-DEFAULT` tag marks the image built and tested with this set.
+
 ### Ruijie RG-MA3063 notes
 
 The RG-MA3063 ships in several NAND and hardware revisions; only the

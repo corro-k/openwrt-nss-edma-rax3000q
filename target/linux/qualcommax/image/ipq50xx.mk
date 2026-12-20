@@ -179,7 +179,11 @@ define Device/cmcc_rax3000q
 	IMAGE_SIZE := 49152k
 	NAND_SIZE := 128m
 	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 \
-		ipq-wifi-cmcc_rax3000q
+		ipq-wifi-cmcc_rax3000q \
+		nss-tools-dwmac kmod-qca-nss-drv-pppoe nssinfo \
+		-wpad-basic-mbedtls wpad-mbedtls \
+		usteer luci luci-app-nss luci-app-usteer \
+		zram-swap
 endef
 TARGET_DEVICES += cmcc_rax3000q
 
