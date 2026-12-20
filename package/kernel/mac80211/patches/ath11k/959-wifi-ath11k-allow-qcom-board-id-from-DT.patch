@@ -1,0 +1,45 @@
+From: JeikCode <code@jeikcode.top>
+Date: Fri, 18 Dec 2026 04:00:00 +0800
+Subject: [PATCH] wifi: ath11k: allow qcom,board_id override from DT
+
+Some IPQ5018 boards get board_id 0xff from the Q6 firmware (their board
+data is selected by a fixed board id in the stock device tree), so the
+driver cannot match board-2.bin. Honour the qcom,board_id device-tree
+property when present, as the QSDK/OpenWrt 21.02 ath11k driver does, and
+fall back to the QMI board info otherwise.
+
+Signed-off-by: JeikCode <code@jeikcode.top>
+---
+ drivers/net/wireless/ath/ath11k/qmi.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+--- a/drivers/net/wireless/ath/ath11k/qmi.c
++++ b/drivers/net/wireless/ath/ath11k/qmi.c
+@@ -2265,6 +2265,7 @@ static int ath11k_qmi_request_target_cap
+ 	int ret = 0;
+ 	int r;
+ 	char *fw_build_id;
++	u32 board_id;
+ 	int fw_build_id_mask_len;
+ 
+ 	memset(&req, 0, sizeof(req));
+@@ -2300,10 +2301,17 @@ static int ath11k_qmi_request_target_cap
+ 		ab->qmi.target.chip_family = resp.chip_info.chip_family;
+ 	}
+ 
+-	if (resp.board_info_valid)
++	if (!of_property_read_u32(ab->dev->of_node, "qcom,board_id",
++				  &board_id) && board_id != 0xFF) {
++		ab->qmi.target.board_id = board_id;
++		ath11k_dbg(ab, ATH11K_DBG_QMI,
++			   "using board_id 0x%x from device tree\n",
++			   board_id);
++	} else if (resp.board_info_valid) {
+ 		ab->qmi.target.board_id = resp.board_info.board_id;
+-	else
++	} else {
+ 		ab->qmi.target.board_id = 0xFF;
++	}
+ 
+ 	if (resp.soc_info_valid)
+ 		ab->qmi.target.soc_id = resp.soc_info.soc_id;

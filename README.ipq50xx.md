@@ -125,7 +125,7 @@ picks its own memory profile when a radio probes, from the RAM size (see
 | group | boards | memory profile |
 |---|---|---|
 | `std` | 512 MB and 1 GB boards (the release notes list them) | ath11k 512M or 1G by the RAM size (picked at boot), NSS medium |
-| `256m` | Cudy P5 (also the U-Boot mod layout), H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Mercusys MR80X v2, Ruijie RG-MA3063, TP-Link Archer Air R5 v1, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
+| `256m` | CMCC RAX3000Q, Cudy P5 (also the U-Boot mod layout), H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Mercusys MR80X v2, Ruijie RG-MA3063, TP-Link Archer Air R5 v1, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
 
 The exact configuration of each group is in `.github/ci/ipq50xx/` (`common.config`
 + `<group>.config` + `kmods-extra.config`) and, for a given release, in the
@@ -996,9 +996,10 @@ See the [installation guide](https://github.com/MayorBug/ubootP5webui/blob/main/
 
 ## 256 MB boards
 
-Four IPQ5018 boards on this branch have 256 MB - the TP-Link EX511 v2
-(IPQ5018 + QCN6122), the Cudy P5, the Xiaomi Mi Router AX3000T v2 and the
-Ruijie RG-MA3063 (IPQ5018 + QCN6122 + QCA8337) - and the rest
+Five IPQ5018 boards on this branch have 256 MB - the TP-Link EX511 v2
+(IPQ5018 + QCN6122), the Cudy P5, the Xiaomi Mi Router AX3000T v2, the
+Ruijie RG-MA3063 (IPQ5018 + QCN6122 + QCA8337) and the CMCC RAX3000Q
+(IPQ5018 + QCN6122 + QCA8337) - and the rest
 512 MB. The defaults
 tuned for 512 MB do not fit in 256: on the EX511 the first flashed build
 OOM-killed the AP daemon on a single iperf3 run. What it needed, all in the branch and measured on the board
@@ -1054,10 +1055,10 @@ OOM-killed the AP daemon on a single iperf3 run. What it needed, all in the bran
   and `modprobe ath11k_ahb` (`nss_ath11k_mem_profile` in
   `/lib/nss/functions.sh`), and a change needs a reboot. Measured on a GL-B3000 (512 MB, NSS medium, both
   radios, 180 s after boot): about 40 MB more free memory with 512M and
-  70 MB with 256M than with 1G. `ATH11K_NSS_MEM_PROFILE_256M` is still a
-  build option (off in the releases): on top of the 256M profile it
-  shrinks the host TX and CE allocations of IPQ5018 and QCN6122 radios
-  under the NSS offload.
+  70 MB with 256M than with 1G. `ATH11K_NSS_MEM_PROFILE_256M` is a
+  build option (enabled in the `256m` group, off in `std`): on top of the
+  256M profile it shrinks the host TX and CE allocations of IPQ5018 and
+  QCN6122 radios under the NSS offload.
 
   `qca-nss-drv` picks its profile at run time as well (feed patch `0153`):
   low when the kernel manages less than 384 MB, the build's profile

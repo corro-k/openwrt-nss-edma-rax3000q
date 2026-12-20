@@ -175,8 +175,11 @@ define Device/cmcc_rax3000q
 	SOC := ipq5018
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
+	# 48 MiB rootfs/rootfs_1 slots in the stock A/B partition table
 	IMAGE_SIZE := 59392k
 	NAND_SIZE := 128m
+	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 \
+		ipq-wifi-cmcc_rax3000q
 endef
 TARGET_DEVICES += cmcc_rax3000q
 
