@@ -3,6 +3,7 @@
 [ -e /lib/firmware/$FIRMWARE ] && exit 0
 
 . /lib/functions/caldata.sh
+. /lib/functions/tzparam.sh
 
 # tplink,ex511-v2: 0:ART ships fully erased (verified 100% 0xFF). Stock reads
 # ART, fails to LZMA-decompress it, and falls back to a zero-filled dummy
@@ -30,6 +31,12 @@ case "$FIRMWARE" in
 		ath11k_patch_mac $wlan_mac 0
 		ath11k_set_macflag
 		ath11k_remove_regdomain
+		;;
+	cmcc,rax3000q)
+		caldata_extract "0:art" 0x1000 0x20000
+		label_mac=$(tzparam_get_mac)
+		[ -n "$label_mac" ] && ath11k_patch_mac "$(macaddr_add "$label_mac" 2097152)" 0
+		ath11k_set_macflag
 		;;
 	cudy,p5|\
 	cudy,p5-ubootmod)
@@ -178,6 +185,12 @@ case "$FIRMWARE" in
 		wlan_mac=$(mtd_get_mac_binary 0:art 18)
 		ath11k_patch_mac $wlan_mac 0
 		ath11k_remove_regdomain
+		ath11k_set_macflag
+		;;
+	cmcc,rax3000q)
+		caldata_extract "0:art" 0x26800 0x20000
+		label_mac=$(tzparam_get_mac)
+		[ -n "$label_mac" ] && ath11k_patch_mac "$(macaddr_add "$label_mac" 3145728)" 0
 		ath11k_set_macflag
 		;;
 	cudy,p5|\

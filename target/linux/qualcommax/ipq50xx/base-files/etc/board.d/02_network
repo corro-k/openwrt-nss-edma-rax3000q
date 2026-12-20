@@ -2,6 +2,7 @@
 
 . /lib/functions/uci-defaults.sh
 . /lib/functions/system.sh
+. /lib/functions/tzparam.sh
 
 ipq50xx_setup_interfaces()
 {
@@ -122,6 +123,32 @@ ipq50xx_setup_macs()
 		ucidef_set_interface_macaddr "lan" "$(macaddr_add "$label_mac" 1)"
 		ucidef_set_network_device_mac "eth1" "$(macaddr_add "$label_mac" 1)"
 		ucidef_set_label_macaddr "$label_mac"
+		;;
+	cmcc,rax3000q)
+		# 0:art has no valid MAC at its start on these units; use the
+		# factory mac_address (or "mac") file in the tzparam UBI
+		# volume mounted and repaired in preinit (see
+		# lib/preinit/09_mount_tzparam). Stock derives the interface
+		# addresses by incrementing the fourth octet by 0x10.
+		# Switch wiring as in ipq5018-rax3000q.dts:
+		#   port 0 = CPU (SGMII -> gmac1 = eth0, DSA conduit)
+		#   port 1 = wan (PHY 0), port 2 = lan1 (PHY 1),
+		#   port 4 = lan2 (PHY 3), port 5 = lan3 (PHY 4).
+		label_mac=$(tzparam_get_mac)
+		[ -n "$label_mac" ] || return
+		lan_mac=$(macaddr_add "$label_mac" 1048576)
+
+		# Hand the MACs to netifd as board.json network_device defaults
+		# instead of ucidef_set_interface_macaddr: the latter creates UCI
+		# "config device" sections, and for an interface with a port
+		# list (lan) config_generate stamps that one MAC onto every
+		# port.
+		ucidef_set_label_macaddr "$label_mac"
+		ucidef_set_network_device_mac "wan" "$label_mac"
+		ucidef_set_network_device_mac "eth0" "$lan_mac"
+		ucidef_set_network_device_mac "lan1" "$lan_mac"
+		ucidef_set_network_device_mac "lan2" "$(macaddr_add "$lan_mac" 1)"
+		ucidef_set_network_device_mac "lan3" "$(macaddr_add "$lan_mac" 2)"
 		;;
 	mercusys,mr80x-v2|\
 	tplink,archer-air-r5-v1|\

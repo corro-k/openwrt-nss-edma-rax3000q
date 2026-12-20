@@ -1,0 +1,202 @@
+#!/bin/sh
+# CMCC RAX3000Q factory MAC handling.
+#
+# The first bytes of 0:art are erased on these units, so the factory MAC comes
+# from the plain-text "mac_address" (or "mac") file in the "tzparam" UBIFS
+# volume (the UBI partition itself is named tzparam). Attach and mount it
+# read-only during preinit for board.d/02_network, the ath11k caldata hotplug
+# and the first-boot uci-defaults.
+#
+# Recovery order, all bounded so a damaged flash can never stall boot:
+#   1. mount tzparam read-only and read a valid MAC
+#   2. repair: mount tzparam read-write so UBIFS replays its journal, unmount
+#      and read again; if the MAC file is gone, restore it from the tzbak
+#      mirror partition
+#   3. read the MAC from the tzbak mirror partition
+#   4. give up: leave /tmp/tzparam unmounted so the board falls back to
+#      OpenWrt's default (random) MAC generation
+
+. /lib/functions.sh
+. /lib/functions/tzparam.sh
+
+TZPARAM_MNT=/tmp/tzparam
+TZBAK_MNT=/tmp/tzbak
+TZPARAM_CACHE=/tmp/tzparam_mac
+
+tzparam_log() {
+	echo "tzparam: $*" > /dev/kmsg 2>/dev/null
+}
+
+# tzparam_mknod <node> <sysfs_dev_path>: create a char device node from the
+# major:minor held by the sysfs "dev" attribute. Preinit has no udev/hotplug
+# rule creating ubi device nodes, so mount would fail without this.
+tzparam_mknod() {
+	local node="$1"
+	local dev_path="$2"
+	local dev_ids major minor
+
+	[ -e "$node" ] && return 0
+	dev_ids=$(cat "$dev_path" 2>/dev/null)
+	[ -n "$dev_ids" ] || return 1
+	major=${dev_ids%%:*}
+	minor=${dev_ids##*:}
+	[ -n "$major" ] && [ -n "$minor" ] || return 1
+	mknod "$node" c "$major" "$minor" 2>/dev/null || return 1
+	return 0
+}
+
+# tzparam_attach <mtd_num>: print the UBI device number for the given MTD
+# partition, attaching it if needed.
+tzparam_attach() {
+	local mtd_num="$1"
+	local ubi_num dev i
+
+	for dev in /sys/class/ubi/ubi*; do
+		[ -r "$dev/mtd_num" ] || continue
+		[ "$(cat "$dev/mtd_num" 2>/dev/null)" = "$mtd_num" ] || continue
+		ubi_num="${dev##*ubi}"
+		break
+	done
+
+	if [ -z "$ubi_num" ]; then
+		ubi_num=$(timeout 3 ubiattach -m "$mtd_num" 2>/dev/null | \
+			sed -n 's/.*device number \([0-9]*\).*/\1/p')
+		[ -n "$ubi_num" ] || return 1
+		# wait for the ubi device/sysfs entry to appear
+		for i in 1 2; do
+			[ -e "/sys/class/ubi/ubi${ubi_num}/dev" ] && break
+			sleep 1
+		done
+	fi
+
+	[ -e "/sys/class/ubi/ubi${ubi_num}/dev" ] || return 1
+	tzparam_mknod "/dev/ubi${ubi_num}" "/sys/class/ubi/ubi${ubi_num}/dev"
+
+	echo "$ubi_num"
+}
+
+# tzparam_vol_node <ubi_num> <vol_name>: print the device node path for a UBI
+# volume, creating the node from sysfs if preinit hotplug has not done so.
+tzparam_vol_node() {
+	local ubi_num="$1"
+	local vol_name="$2"
+	local vol_path node
+
+	for vol_path in /sys/class/ubi/ubi${ubi_num}_*; do
+		[ -r "$vol_path/name" ] || continue
+		[ "$(cat "$vol_path/name" 2>/dev/null)" = "$vol_name" ] || continue
+		node="/dev/${vol_path##*/}"
+		tzparam_mknod "$node" "$vol_path/dev" || return 1
+		echo "$node"
+		return 0
+	done
+
+	return 1
+}
+
+# tzparam_mount_vol <ubi_num> <vol_name> <dir> <ro|rw>
+tzparam_mount_vol() {
+	local ubi_num="$1"
+	local vol_name="$2"
+	local dir="$3"
+	local mode="$4"
+	local dev
+
+	dev=$(tzparam_vol_node "$ubi_num" "$vol_name") || return 1
+	mkdir -p "$dir" 2>/dev/null || return 1
+	if [ "$mode" = rw ]; then
+		timeout 3 mount -t ubifs -o rw "$dev" "$dir" 2>/dev/null
+	else
+		timeout 3 mount -t ubifs -o ro "$dev" "$dir" 2>/dev/null
+	fi
+}
+
+tzparam_umount_dir() {
+	umount "$1" 2>/dev/null
+	rmdir "$1" 2>/dev/null
+}
+
+# tzparam_tzbak_mac: read the factory MAC from the tzbak mirror partition.
+tzparam_tzbak_mac() {
+	local mtd_num ubi_num mac
+
+	mtd_num=$(find_mtd_index tzbak)
+	[ -n "$mtd_num" ] || return 1
+	ubi_num=$(tzparam_attach "$mtd_num") || return 1
+
+	tzparam_mount_vol "$ubi_num" tzparam "$TZBAK_MNT" ro || return 1
+	mac=$(tzparam_read_mac "$TZBAK_MNT")
+	tzparam_umount_dir "$TZBAK_MNT"
+
+	[ -n "$mac" ] && echo "$mac"
+}
+
+preinit_mount_tzparam() {
+	local mtd_num ubi_num mac
+	# ubiattach lives in /usr/sbin, which the preinit PATH omits
+	local PATH="/usr/sbin:/usr/bin:$PATH"
+
+	case "$(board_name)" in
+	cmcc,rax3000q) ;;
+	*) return 0 ;;
+	esac
+
+	# 1) normal read-only mount of tzparam
+	mtd_num=$(find_mtd_index tzparam)
+	ubi_num=
+	[ -n "$mtd_num" ] && ubi_num=$(tzparam_attach "$mtd_num")
+
+	if [ -n "$ubi_num" ] && tzparam_mount_vol "$ubi_num" tzparam "$TZPARAM_MNT" ro; then
+		mac=$(tzparam_read_mac "$TZPARAM_MNT")
+		if [ -n "$mac" ]; then
+			echo "$mac" > "$TZPARAM_CACHE"
+			return 0
+		fi
+		# The volume mounted but the MAC file is missing/invalid: fall
+		# through to the repair path.
+		tzparam_umount_dir "$TZPARAM_MNT"
+	fi
+
+	# 2) repair attempt: read-write mount lets UBIFS replay its journal,
+	#    then restore a missing MAC file from tzbak and retry the read.
+	if [ -n "$mtd_num" ] && [ -n "$ubi_num" ]; then
+		if tzparam_mount_vol "$ubi_num" tzparam "$TZPARAM_MNT" rw; then
+			mac=$(tzparam_read_mac "$TZPARAM_MNT")
+			if [ -z "$mac" ]; then
+				mac=$(tzparam_tzbak_mac)
+				if [ -n "$mac" ]; then
+					printf '%s\n' "$mac" > "$TZPARAM_MNT/mac_address" 2>/dev/null
+				fi
+			fi
+			umount "$TZPARAM_MNT" 2>/dev/null
+			if [ -n "$mac" ]; then
+				# leave the volume read-only mounted for the later
+				# consumers (best effort)
+				tzparam_mount_vol "$ubi_num" tzparam "$TZPARAM_MNT" ro
+				echo "$mac" > "$TZPARAM_CACHE"
+				tzparam_log "recovered MAC $mac from repaired tzparam"
+				return 0
+			fi
+		fi
+		tzparam_umount_dir "$TZPARAM_MNT"
+	fi
+
+	# 3) last resort: the tzbak mirror partition still holds the MAC
+	mac=$(tzparam_tzbak_mac)
+	if [ -n "$mac" ]; then
+		echo "$mac" > "$TZPARAM_CACHE"
+		tzparam_log "using MAC $mac from tzbak"
+		return 0
+	fi
+
+	# 4) all attempts failed: clean up so consumers fall back to OpenWrt's
+	#    default (random) MAC handling
+	tzparam_umount_dir "$TZPARAM_MNT"
+	tzparam_umount_dir "$TZBAK_MNT"
+	rm -f "$TZPARAM_CACHE"
+	tzparam_log "no valid MAC available, using default handling"
+
+	return 0
+}
+
+boot_hook_add preinit_main preinit_mount_tzparam
