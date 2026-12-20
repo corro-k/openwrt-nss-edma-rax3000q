@@ -1,0 +1,45 @@
+#!/bin/sh
+# CMCC RAX3000Q first-boot defaults: China timezone/NTP and the br-lan MAC pin.
+
+. /lib/functions/system.sh
+. /lib/functions/tzparam.sh
+
+case "$(board_name)" in
+cmcc,rax3000q) ;;
+*) exit 0 ;;
+esac
+
+uci -q batch <<-EOF
+	set system.@system[0].timezone='CST-8'
+	set system.@system[0].zonename='Asia/Shanghai'
+	delete system.ntp.server
+	set system.ntp.enabled='1'
+	set system.ntp.enable_server='0'
+	add_list system.ntp.server='ntp.aliyun.com'
+	add_list system.ntp.server='ntp1.aliyun.com'
+	add_list system.ntp.server='ntp2.aliyun.com'
+	add_list system.ntp.server='ntp.ntsc.ac.cn'
+	add_list system.ntp.server='cn.pool.ntp.org'
+EOF
+
+uci -q commit system
+
+# Pin br-lan to the LAN base MAC. netifd's board.json network_device lookup
+# cannot carry the "br-lan" key (jshn rewrites the dash to an underscore when
+# the board.d scripts dump board.json back), and its bridge primary-port MAC
+# selection ignores DEV_OPT_DEFAULT_MACADDR, so without this the bridge would
+# fall back to the pre-default DSA conduit MAC (the U-Boot placeholder).
+lan_mac=$(jsonfilter -e '@.network_device.lan1.macaddr' < /tmp/sysinfo/board.json 2>/dev/null)
+tzparam_mac_valid "$lan_mac" || lan_mac=""
+if [ -z "$lan_mac" ]; then
+	label_mac=$(tzparam_get_mac) || label_mac=""
+	[ -n "$label_mac" ] && lan_mac=$(macaddr_add "$label_mac" 1048576)
+fi
+if [ -n "$lan_mac" ]; then
+	for dev in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.name='br-lan'$/\1/p"); do
+		uci -q set "network.$dev.macaddr=$lan_mac"
+	done
+	uci -q commit network
+fi
+
+exit 0
