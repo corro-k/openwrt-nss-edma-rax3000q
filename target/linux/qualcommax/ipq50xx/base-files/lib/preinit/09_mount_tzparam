@@ -45,6 +45,23 @@ tzparam_mknod() {
 	return 0
 }
 
+# tzparam_find_mtd <name>: print the MTD index, waiting briefly for the
+# partition table/devices to settle before giving up.
+tzparam_find_mtd() {
+	local mtd_num i
+
+	for i in 1 2 3 4 5; do
+		mtd_num=$(find_mtd_index "$1")
+		[ -n "$mtd_num" ] && {
+			echo "$mtd_num"
+			return 0
+		}
+		sleep 1
+	done
+
+	return 1
+}
+
 # tzparam_attach <mtd_num>: print the UBI device number for the given MTD
 # partition, attaching it if needed.
 tzparam_attach() {
@@ -59,11 +76,21 @@ tzparam_attach() {
 	done
 
 	if [ -z "$ubi_num" ]; then
-		ubi_num=$(timeout 3 ubiattach -m "$mtd_num" 2>/dev/null | \
-			sed -n 's/.*device number \([0-9]*\).*/\1/p')
+		# The partition or its /dev node may still be settling; retry the
+		# active attach a few times before falling back.
+		for i in 1 2 3; do
+			[ -e "/dev/mtd${mtd_num}" ] || {
+				sleep 1
+				continue
+			}
+			ubi_num=$(timeout 3 ubiattach -m "$mtd_num" 2>/dev/null | \
+				sed -n 's/.*device number \([0-9]*\).*/\1/p')
+			[ -n "$ubi_num" ] && break
+			sleep 1
+		done
 		[ -n "$ubi_num" ] || return 1
 		# wait for the ubi device/sysfs entry to appear
-		for i in 1 2; do
+		for i in 1 2 3 4 5; do
 			[ -e "/sys/class/ubi/ubi${ubi_num}/dev" ] && break
 			sleep 1
 		done
@@ -120,7 +147,7 @@ tzparam_umount_dir() {
 tzparam_tzbak_mac() {
 	local mtd_num ubi_num mac
 
-	mtd_num=$(find_mtd_index tzbak)
+	mtd_num=$(tzparam_find_mtd tzbak)
 	[ -n "$mtd_num" ] || return 1
 	ubi_num=$(tzparam_attach "$mtd_num") || return 1
 
@@ -142,7 +169,7 @@ preinit_mount_tzparam() {
 	esac
 
 	# 1) normal read-only mount of tzparam
-	mtd_num=$(find_mtd_index tzparam)
+	mtd_num=$(tzparam_find_mtd tzparam)
 	ubi_num=
 	[ -n "$mtd_num" ] && ubi_num=$(tzparam_attach "$mtd_num")
 

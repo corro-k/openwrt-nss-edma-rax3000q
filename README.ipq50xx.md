@@ -1115,9 +1115,14 @@ fourth octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and
 5 GHz as +0x30. On the tested DS35M1GA unit both `tzparam` and `tzbak` are
 empty UBI containers (no user volumes, layout data zero) and there is no
 MAC string anywhere in flash; preinit then logs `tzparam: no valid MAC
-available, using default handling` and the GMAC/U-Boot default
-`00:11:22:33:44:56` stays in use, like stock U-Boot on this board. The DTS
-deliberately has no nvmem-cells on `&gmac1`: when `0:art` is unavailable
+available, using default handling` and falls back to the default flow
+(`eth0`/`br-lan` get a per-boot random stmmac address, while both radios
+keep the default ART address `00:03:7f:12:34:56`). Preinit runs in the
+first `preinit_main` hook (the script is sourced as `09_mount_tzparam`,
+before failsafe/network/config generation), waits briefly for the MTD
+partition, attaches UBI itself if needed (with bounded retries) and creates
+the UBI device nodes when preinit hotplug has not. The DTS deliberately has
+no nvmem-cells on `&gmac1`: when `0:art` is unavailable
 a dangling NVMEM reference defers the GMAC probe forever and leaves the
 board without `eth0`.
 
