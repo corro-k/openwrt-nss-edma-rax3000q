@@ -1112,16 +1112,29 @@ Preinit attaches and mounts it read-only (creating the UBI device nodes
 itself and repairing from `tzbak` when needed) and caches the MAC; board.d
 sets the WAN/label MAC and derives LAN/eth0/lan1-3 as +0x10..+0x12 in the
 fourth octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and
-5 GHz as +0x30. On the tested DS35M1GA unit both `tzparam` and `tzbak` are
-empty UBI containers (no user volumes, layout data zero) and there is no
-MAC string anywhere in flash; preinit then logs `tzparam: no valid MAC
-available, using default handling` and falls back to the default flow
-(`eth0`/`br-lan` get a per-boot random stmmac address, while both radios
-keep the default ART address `00:03:7f:12:34:56`). Preinit runs in the
-first `preinit_main` hook (the script is sourced as `09_mount_tzparam`,
-before failsafe/network/config generation), waits briefly for the MTD
-partition, attaches UBI itself if needed (with bounded retries) and creates
-the UBI device nodes when preinit hotplug has not. The DTS deliberately has
+5 GHz as +0x30. A populated partition is a UBI container whose `tzparam`
+UBIFS volume holds that plain-text `mac_address` file (for example a 4 MiB
+volume with `7C:6A:60:36:1A:36` on it). When `tzparam` and `tzbak` are empty
+UBI containers (no user volumes, layout data zero; this is how the DS35M1GA
+test unit originally shipped) there is no MAC string anywhere in flash;
+preinit then logs `tzparam: no valid MAC available, using default handling`
+and falls back to the default flow (`eth0`/`br-lan` get a per-boot random
+stmmac address, while both radios keep the default ART address
+`00:03:7f:12:34:56`). Preinit runs in the first `preinit_main` hook (the
+script is sourced as `09_mount_tzparam`, before failsafe/network/config
+generation), waits briefly for the MTD partition, attaches UBI itself if
+needed (with bounded retries) and creates the UBI device nodes when preinit
+hotplug has not.
+
+The overlay's `/etc/board-base.json` and cached ath11k caldata files are
+derived from the MAC on first boot, so writing `mac_address` into an
+already-booted unit's `tzparam` would leave the old state behind. A second
+preinit hook, `81_rax3000q_mac`, runs after `80_mount_root` and before
+`82_config_generate`: when a valid tzparam MAC exists it removes a
+`board-base.json` that does not contain it (so board.d re-runs), drops
+caldata cache files whose patched MAC differs, and pins the `br-lan` UCI
+device MAC to the LAN MAC. Only the stale files are rewritten; a normal boot
+with matching caches does no extra flash write. The DTS deliberately has
 no nvmem-cells on `&gmac1`: when `0:art` is unavailable
 a dangling NVMEM reference defers the GMAC probe forever and leaves the
 board without `eth0`.

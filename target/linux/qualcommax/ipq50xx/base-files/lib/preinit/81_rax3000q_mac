@@ -1,0 +1,80 @@
+#!/bin/sh
+# CMCC RAX3000Q late tzparam MAC application.
+#
+# 09_mount_tzparam runs before the overlay is mounted and caches the factory
+# MAC from the tzparam UBIFS volume in /tmp/tzparam_mac. Once 80_mount_root
+# has made /etc and /lib/firmware writable, make sure caches derived from the
+# MAC agree with it before board detection (82_config_generate) and network
+# setup run:
+#   - regenerate /etc/board-base.json if it predates the MAC (for example
+#     tzparam was still empty when the overlay was first created)
+#   - drop cached ath11k caldata files whose patched MAC no longer matches
+#   - pin the br-lan UCI device MAC to the LAN MAC
+
+. /lib/functions/system.sh
+. /lib/functions/tzparam.sh
+
+RAX3000Q_UCI=/sbin/uci
+
+rax3000q_log() {
+	echo "rax3000q-mac: $*" > /dev/kmsg 2>/dev/null
+}
+
+rax3000q_cal_mac() {
+	local file="$1"
+
+	[ -r "$file" ] || return 1
+	dd if="$file" bs=1 skip=14 count=6 2>/dev/null | \
+		hexdump -v -e '6/1 "%02x"'
+}
+
+preinit_rax3000q_mac() {
+	local PATH="/sbin:/usr/sbin:/bin:/usr/bin:$PATH"
+	local mac lan_mac want got file changed dev cur spec
+
+	case "$(board_name)" in
+	cmcc,rax3000q) ;;
+	*) return 0 ;;
+	esac
+
+	mac=$(tzparam_get_mac) || return 0
+	[ -n "$mac" ] || return 0
+
+	if [ -f /etc/board-base.json ] && \
+	   ! grep -q "\"$mac\"" /etc/board-base.json 2>/dev/null; then
+		rax3000q_log "board-base.json lacks $mac, regenerating"
+		rm -f /etc/board-base.json
+	fi
+
+	for spec in \
+		"2097152:ath11k/IPQ5018/hw1.0/cal-ahb-c000000.wifi.bin" \
+		"3145728:ath11k/QCN6122/hw1.0/cal-ahb-b00a040.wifi.bin"
+	do
+		file="/lib/firmware/${spec#*:}"
+		[ -f "$file" ] || continue
+		want=$(macaddr_add "$mac" "${spec%%:*}")
+		got=$(rax3000q_cal_mac "$file")
+		if [ "$got" != "${want//:/}" ]; then
+			rax3000q_log "stale caldata ${spec#*:} (have $got, want $want), removing"
+			rm -f "$file"
+		fi
+	done
+
+	[ -x "$RAX3000Q_UCI" ] || return 0
+	mkdir -p /tmp/.uci
+	lan_mac=$(macaddr_add "$mac" 1048576)
+	for dev in $($RAX3000Q_UCI -q show network 2>/dev/null | \
+		sed -n "s/^network\.\([^.=]*\)\.name='br-lan'$/\1/p")
+	do
+		cur=$($RAX3000Q_UCI -q get "network.$dev.macaddr" 2>/dev/null)
+		if [ "$cur" != "$lan_mac" ]; then
+			$RAX3000Q_UCI -q set "network.$dev.macaddr=$lan_mac" || continue
+			changed=1
+		fi
+	done
+	[ -n "$changed" ] && $RAX3000Q_UCI -q commit network
+
+	return 0
+}
+
+boot_hook_add preinit_main preinit_rax3000q_mac
