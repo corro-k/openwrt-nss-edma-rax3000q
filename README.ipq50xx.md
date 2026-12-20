@@ -1088,6 +1088,34 @@ Result: ~850 / ~740 Mbit/s on 5 GHz with 4 streams (stock: 843 / 906),
 stock uses 2048), and ~50 MB of used memory that no `/proc/meminfo` counter
 names on this kernel config - attributing it needs `CONFIG_PAGE_OWNER`.
 
+### CMCC RAX3000Q notes
+
+The RAX3000Q/QY is IPQ5018 + QCN6122 5 GHz + QCA8337 (1 WAN, 3 LAN) with
+256 MB RAM and 128 MB SPI-NAND. The stock MIBIB has two 48 MiB
+`rootfs`/`rootfs_1` slots plus `TZPARAM`/`TZBAK`; the DTS uses
+`qcom,smem-part`, so the slot names, offsets and sizes come from the
+bootloader's SMEM partition table, and the image size check is limited to
+one 48 MiB slot. The green LED is status and the blue LED is WAN.
+
+The factory MAC lives in the text file `mac_address` (or `mac`) of the
+`tzparam` UBI volume - the start of `0:art` is erased on these units.
+Preinit mounts it read-only (creating the UBI device nodes itself and
+repairing from `tzbak` when needed) and caches the MAC; board.d sets the
+WAN/label MAC and derives LAN/eth0/lan1-3 as +0x10..+0x12 in the fourth
+octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and 5 GHz
+as +0x30. The first-boot defaults pin `br-lan` to the LAN MAC.
+
+The QCA8337 is at MDIO address 17: port 0 is the SGMII CPU port on GMAC1
+(`eth0`), port 1 WAN (PHY 0), ports 2/4/5 LAN1-3 (PHY 1/3/4). Like the
+GL-B3000 it stays on the `dsa` topology (`qca-8021q` tagger), so no board
+entry in `nss-dwmac.defaults` is needed. The radios use board ids 0x24
+(IPQ5018) and 0x60 (QCN6122), matched through the `qcom,board_id` DT
+override because QMI reports 0xff on this board; the board data is in
+`ipq-wifi-cmcc_rax3000q`. For the 256 MB limit the DTS shrinks `nss_region`
+to 8 MiB, sets `coherent_pool=512K` and `qcom,ath11k-fw-memory-mode = <2>`
+on both radios; the 256m group builds NSS low profile with 12.2-156
+firmware and enables `ATH11K_NSS_MEM_PROFILE_256M`.
+
 ### Ruijie RG-MA3063 notes
 
 The RG-MA3063 ships in several NAND and hardware revisions; only the
