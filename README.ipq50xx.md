@@ -1097,13 +1097,29 @@ The RAX3000Q/QY is IPQ5018 + QCN6122 5 GHz + QCA8337 (1 WAN, 3 LAN) with
 bootloader's SMEM partition table, and the image size check is limited to
 one 48 MiB slot. The green LED is status and the blue LED is WAN.
 
-The factory MAC lives in the text file `mac_address` (or `mac`) of the
-`tzparam` UBI volume - the start of `0:art` is erased on these units.
-Preinit mounts it read-only (creating the UBI device nodes itself and
-repairing from `tzbak` when needed) and caches the MAC; board.d sets the
-WAN/label MAC and derives LAN/eth0/lan1-3 as +0x10..+0x12 in the fourth
-octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and 5 GHz
-as +0x30. The first-boot defaults pin `br-lan` to the LAN MAC.
+Two SPI-NAND parts are known in this model: GigaDevice GD5F1GQ5REYIG (already
+matched by the GD5F1GQ5RExxG/RExxH entries in `drivers/mtd/nand/spi/gigadevice.c`)
+and Dosilicon DS35M1GA (vendor 0xe5, device 0x21, raw ID `e5 21 e5 21 00`).
+The Dosilicon part failed probe with `unknown raw ID e521e52100` / error -95
+until `0416-mtd-spinand-add-support-for-Dosilicon-DS35M1GA.patch` imported
+the mainline Dosilicon driver (it also covers DS35Q1GA, device 0x71). A
+missing 19-partition `qcom,smem-part` table is usually this: check
+`dmesg | grep spi-nand` first.
+
+The factory MAC is meant to live in the text file `mac_address` (or `mac`)
+of the `tzparam` UBI volume - the start of `0:art` is erased on these units.
+Preinit attaches and mounts it read-only (creating the UBI device nodes
+itself and repairing from `tzbak` when needed) and caches the MAC; board.d
+sets the WAN/label MAC and derives LAN/eth0/lan1-3 as +0x10..+0x12 in the
+fourth octet, and the ath11k caldata hotplug patches 2.4 GHz as +0x20 and
+5 GHz as +0x30. On the tested DS35M1GA unit both `tzparam` and `tzbak` are
+empty UBI containers (no user volumes, layout data zero) and there is no
+MAC string anywhere in flash; preinit then logs `tzparam: no valid MAC
+available, using default handling` and the GMAC/U-Boot default
+`00:11:22:33:44:56` stays in use, like stock U-Boot on this board. The DTS
+deliberately has no nvmem-cells on `&gmac1`: when `0:art` is unavailable
+a dangling NVMEM reference defers the GMAC probe forever and leaves the
+board without `eth0`.
 
 The QCA8337 is at MDIO address 17: port 6 is the SGMII CPU port on GMAC1
 (`eth0`), port 1 WAN (PHY 0), ports 2/4/5 LAN1-3 (PHY 1/3/4); the switch's
