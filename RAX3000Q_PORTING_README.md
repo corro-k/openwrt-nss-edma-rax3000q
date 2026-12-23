@@ -195,9 +195,11 @@ make -j$(nproc)
 
 | 文件 | SHA256 |
 |---|---|
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `b4352c692e35cb69a8c8b7980d2a75045a6d44c3f368f67330eb9ebb0a20f1f3` |
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `5ac6930f04bdeda6dd0b1edc63cd2a560f17b4df89993c5edd30cb04693cbad4` |
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `67ec1f5a4abab0c611f3760d93df20554a6c6a3b9df4635dbf7e13c76247e813` |
+| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `11b58e7a3c60035bde3c26e1a6109e06d47a45267454348b13a0f6e108f97c63` |
+| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `a77e3419ec4a4619744f36c850e81409c84dd925a228ad2ef0f6ad872951c46f` |
+| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `2a2d170ded85cdf26040470bceb252ceabae3959c9401a4b32e9be5f53c454ae` |
+
+> 上表为 2026-12-23 上游同步后的最新测试版本（revision `r0+40104-fdcaf266a1`，kernel 6.18.68）；`bin/` 中产物随后会被 packages 配置的 `make world` 覆盖，历史测试固件以 `~/RAX3000QY_FIRMWARES/RAX3000QY_20261223-6.18.68.zip` 为准，详见第 14 节。
 
 验证流程：通过已有可启动 ramdisk/固件 SSH 到 `192.168.1.1`，`sha256sum` 校验后 `sysupgrade -n -v /tmp/sysupgrade.bin` 写入 NAND 活动槽位，重启验证；本次 DEFAULT 固件已验证 `sysupgrade -n`、重复重启、MAC 派生、默认 Wi-Fi 自动开启、LuCI、zram、usteer、NSS/ECM/VLAN/PPPoE 模块。
 
@@ -251,3 +253,69 @@ make -j$(nproc)
 3. 需要在有 WAN 上联和无线 STA 的真实环境中继续验证：PPPoE 拨号/NAT 线速、Wi-Fi 客户端吞吐、802.11k/v/r 漫游切换、usteer 实际引导效果。
 4. 256 MB 内存余量较小（DEFAULT 全部服务启用后约 46 MiB available），额外安装软件包时需关注内存与 zram 使用。
 5. 新批次若出现第三种 NAND 芯片，需在 `drivers/mtd/nand/spi` 增加对应厂商驱动/ID 并重新验证分区探测。
+
+## 14. 2026-12-23 上游同步与回归
+
+### 14.1 同步流程
+
+- 本地基线分支：`rax3000q-port`（同步前 HEAD `e7ba2cdb0c`）。
+- 上游主分支：`https://github.com/kuncy7/openwrt-nss-edma` 的 `c3po-tag-8021q`（同步时 HEAD `49e4a70650`）。
+- 按 OpenWrt 合并式历史管理：从 `rax3000q-port` 创建测试分支 `rax3000q-sync-20261223`，合入 `origin/c3po-tag-8021q`，合并提交 `fdcaf266a1`，无冲突，原有本地移植提交全部保留；上游新增 224 个提交。
+- 上游同步内容包含 OpenWrt main 2026-12-21 合并、内核 6.18 升级至 6.18.68、qualcommax 的 qca_ppe/qca_edma/QCA8081/ipq60xx 修复、ipq50xx CR880x NAND ECC 调整（`49e4a70650`）以及工具链/Rust/构建工具更新。
+- 验收完成后以快进方式合并回 `rax3000q-port` 并删除测试分支 `rax3000q-sync-20261223`。
+
+### 14.2 配置基线
+
+- 同步后在默认配置上执行 `make defconfig`，有 10 个符号变化并刷新 `.config-rax3000q-default`：
+  `CONFIG_HOST_HAS_PREBUILT_RUST=y`、`CONFIG_RUST_PANIC_IMMEDIATE_ABORT=y`、`CONFIG_RUST_PREFER_DYNAMIC=y`、`CONFIG_USE_CBINDGEN=y`、`CONFIG_USE_CORROSION=y`、`CONFIG_USE_RUST_PREBUILT=y`、`CONFIG_USE_RUST_TOOLCHAIN=y`；移除 `CONFIG_PACKAGE_rust`；关闭 `TARGET_exynos`、`TARGET_spacemit`。
+- 构建完成后 `.config` 已恢复为与 `.config-rax3000q-default` 一致。
+
+### 14.3 测试固件与设备回归
+
+测试版本：`r0+40104-fdcaf266a1`，Linux 6.18.68；DEFAULT 功能集合，48 MiB A/B 槽位限制校验通过，manifest 共 191 个包且所有 `kmod-*` 版本均为 `6.18.68.*`，`sha256sums` 校验全部通过。
+
+| 文件 | SHA256 |
+|---|---|
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `11b58e7a3c60035bde3c26e1a6109e06d47a45267454348b13a0f6e108f97c63` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `a77e3419ec4a4619744f36c850e81409c84dd925a228ad2ef0f6ad872951c46f` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `2a2d170ded85cdf26040470bceb252ceabae3959c9401a4b32e9be5f53c454ae` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q.manifest` | `a36f701663d9e714f83dc5ec1e442de8457a9cbc85279da6a66d366e673a159d` |
+| `profiles.json` | `8444463187aaec1b5f4fd9e309e783161c11456d3c724a627bd7617e4a1f7cb5` |
+| `version.buildinfo` | `3854936aa8b81aec523585c4029e3960e5dcab44630cddcb9b50e7131641847c`（内容 `r0+40104-fdcaf266a1`） |
+| `config.buildinfo` | `5577630f1358754ed16fa3589fa69badc59cc5ea5a21cb2fecb0a94fc429145c` |
+| `feeds.buildinfo` | `55664ab98c1cce04d34d59f2f6ff547d3640d259b26379cf3f8cafa6e91b34c2` |
+
+设备回归（`192.168.1.1`）：
+
+1. 刷机前完成全盘 NAND 备份（19 个分区，raw 约 125.5 MiB，本地备份位于 `.claude/backups/nand-192.168.1.1-20261223-113417/`）。
+2. 校验 hash 后执行 `sysupgrade -n` 清空配置刷写，首次启动与二次重启均正常进入系统，确认运行内核 6.18.68、版本 `r0+40104-fdcaf266a1`、默认配置生效。
+3. `tzparam` MAC 读取生效：`7c:6a:60:36:1a:36` 及派生 MAC 正确；默认双频开放 AP `RAX3000Q-2G` / `RAX3000Q-5G` 自动开启；usteer、LuCI 正常。
+4. NSS：`nss-status` 显示 `OFFLOAD ACTIVE`，固件 `NSS.FW.12.2-156-MP.R`；DSA 节点 `wan`（vid3073）与 `br-lan`（vid3088）存在，ECM `loaded=1`、`pppoe-mgr=1`，双射频 Wi-Fi offload 生效。
+5. 内存：zram 启用（88060 KB），DEFAULT 全部服务运行后约 46 MiB available。
+6. 内核日志仅见已知良性提示（psci、rdinit、urandom-seed、procd `firmware-2.bin` 回退、odhcpd 无默认路由），未见 NSS/ath11k/交换/存储异常。
+
+### 14.4 packages 插件编译配置
+
+新增 `.config-rax3000q-packages`（基于同步后的 `.config-rax3000q-default` 完整配置），用于后续按需安装扩展插件模块。显式以 `=m` 选择 33 个包/模块请求（来自 `.github/ci/ipq50xx/kmods-extra.config`），涵盖：`kmod-wireguard`、`kmod-tun`、USB 网卡/串口/存储、`vfat/exfat/ntfs3/f2fs/nfs/cifs` 文件系统及 nls、`gre/vxlan/l2tp/bonding`、nft 扩展、`inet-diag/netlink-diag/nf-conntrack-netlink`、`kmod-ovpn-backports`、`libstdcpp`、`LUCI_LANG_pl`；默认已有的 `kmod-zram`、`luci-app-nss` 保持 `=y`。经 `make defconfig` 解析依赖后共 65 个软件包为 `=m`、200 个为 `=y`。
+
+使用方式：
+
+```sh
+cp .config-rax3000q-packages .config
+make defconfig
+make -j$(nproc) world
+```
+
+已实际完成编译（退出码 0），生成软件包仓库共 257 个 `.apk`：target 仓库 144 个（内核模块与 target 包），`aarch64_cortex-a53` 下 base 86、luci 23、nss 2、packages 2。按需求 packages 仅验证编译产物，未在设备上额外安装测试。注意该次编译会覆盖 `bin/targets/qualcommax/ipq50xx/` 中的镜像产物，测试通过的 DEFAULT 固件已单独归档于下方压缩包。
+
+### 14.5 归档压缩包
+
+- 路径：`~/RAX3000QY_FIRMWARES/RAX3000QY_20261223-6.18.68.zip`
+- 大小/内容：约 64 MiB，299 个条目，包含 257 个 `.apk`
+- SHA256：`de57001b637f80fb28657198f90d7866f69dcb1d0448e8366180c28a5a2b4ac0`
+- 目录结构：
+  - `firmware/`：上表 8 个已测试 DEFAULT 固件及元数据文件
+  - `packages/target/qualcommax/ipq50xx/packages/`：target 内核模块与软件包及索引（144 个 `.apk`）
+  - `packages/packages/aarch64_cortex-a53/{base,luci,nss,packages}/`：架构相关软件包仓库
+  - `configs/`：`.config-rax3000q-default` 与 `.config-rax3000q-packages`
+  - `README.txt`、`SHA256SUMS.txt`
