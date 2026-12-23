@@ -9,19 +9,26 @@ name: Build RAX3000Q
 #
 # Used on rax3000q-port (Linux 6.18.68), rax3000q-kernel-7.3.11 (Linux 7.3.11)
 # and rax3000q-kernel-7.4 (Linux 7.4.0). Publishing a GitHub release for a
-# supported tag triggers the same build automatically.
+# supported tag triggers the same build automatically and uploads the firmware
+# files and packages bundle to that release's Assets section, like the upstream
+# ipq50xx workflow's draft-release upload (gh release upload --clobber).
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach artifacts to (optional)"
+        required: false
+        type: string
 
 concurrency:
   group: build-rax3000q-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   TARGET: qualcommax/ipq50xx
@@ -247,6 +254,11 @@ jobs:
           (cd "${dist}/firmware" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt >/dev/null)
           (cd "${dist}/packages" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt >/dev/null)
 
+          # Bundles for the GitHub Release Assets section.
+          (cd "${dist}/firmware" && zip -qr "../../firmware-${suffix}.zip" .)
+          (cd "${dist}/packages" && zip -qr "../../packages-${suffix}.zip" .)
+          ls -lh "dist/firmware-${suffix}.zip" "dist/packages-${suffix}.zip"
+
           echo "suffix=${suffix}" >> "$GITHUB_OUTPUT"
           {
             echo "## RAX3000Q build"
@@ -258,7 +270,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload firmware artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ steps.package.outputs.suffix }}
           path: dist/${{ steps.package.outputs.suffix }}/firmware/
@@ -266,9 +278,40 @@ jobs:
           retention-days: 30
 
       - name: Upload packages artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-${{ steps.package.outputs.suffix }}
           path: dist/${{ steps.package.outputs.suffix }}/packages/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload assets to GitHub Release
+        if: ${{ github.event_name == 'release' || inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG}"
+          [[ -n "$tag" ]] || { echo "::error::release tag is empty"; exit 1; }
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null \
+            || { echo "::error::release $tag does not exist"; exit 1; }
+          suffix="${{ steps.package.outputs.suffix }}"
+          dist="dist/${suffix}"
+          mapfile -t assets < <(find "${dist}/firmware" -maxdepth 1 -type f -printf '%p\n' | LC_ALL=C sort)
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
+                "${assets[@]}" \
+                "dist/firmware-${suffix}.zip" \
+                "dist/packages-${suffix}.zip"; then
+              break
+            fi
+            [[ $attempt -lt 3 ]] || { echo "::error::upload failed after $attempt attempts"; exit 1; }
+            sleep 15
+          done
+          {
+            echo
+            echo "## GitHub Release assets"
+            echo "- release: \`${tag}\`"
+            echo "- uploaded: $((${#assets[@]} + 2)) assets (firmware files + firmware/packages zips)"
+          } >> "$GITHUB_STEP_SUMMARY"
