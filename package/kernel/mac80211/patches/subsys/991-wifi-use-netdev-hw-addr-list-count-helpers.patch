@@ -1,0 +1,51 @@
+From: OpenWrt RAX3000Q port
+Subject: [PATCH] wifi: use netdev hw addr list count helpers
+
+Linux 7.4 renamed the count member of struct netdev_hw_addr_list to
+_count and expects callers to use netdev_hw_addr_list_count() and
+netdev_mc_count(). Use the helpers so mac80211 and wilc1000 build on
+7.4 while staying compatible with older kernels.
+---
+--- a/net/mac80211/driver-ops.h
++++ b/net/mac80211/driver-ops.h
+@@ -204,7 +204,7 @@
+ {
+ 	u64 ret = 0;
+ 
+-	trace_drv_prepare_multicast(local, mc_list->count);
++	trace_drv_prepare_multicast(local, netdev_hw_addr_list_count(mc_list));
+ 
+ 	if (local->ops->prepare_multicast)
+ 		ret = local->ops->prepare_multicast(&local->hw, mc_list);
+--- a/drivers/net/wireless/microchip/wilc1000/netdev.c
++++ b/drivers/net/wireless/microchip/wilc1000/netdev.c
+@@ -704,17 +704,17 @@
+ 		return;
+ 
+ 	if (dev->flags & IFF_ALLMULTI ||
+-	    dev->mc.count > WILC_MULTICAST_TABLE_SIZE) {
++	    netdev_mc_count(dev) > WILC_MULTICAST_TABLE_SIZE) {
+ 		wilc_setup_multicast_filter(vif, 0, 0, NULL);
+ 		return;
+ 	}
+ 
+-	if (dev->mc.count == 0) {
++	if (netdev_mc_count(dev) == 0) {
+ 		wilc_setup_multicast_filter(vif, 1, 0, NULL);
+ 		return;
+ 	}
+ 
+-	mc_list = kmalloc_array(dev->mc.count, ETH_ALEN, GFP_ATOMIC);
++	mc_list = kmalloc_array(netdev_mc_count(dev), ETH_ALEN, GFP_ATOMIC);
+ 	if (!mc_list)
+ 		return;
+ 
+@@ -727,7 +727,7 @@
+ 		cur_mc += ETH_ALEN;
+ 	}
+ 
+-	if (wilc_setup_multicast_filter(vif, 1, dev->mc.count, mc_list))
++	if (wilc_setup_multicast_filter(vif, 1, netdev_mc_count(dev), mc_list))
+ 		kfree(mc_list);
+ }
+ 
