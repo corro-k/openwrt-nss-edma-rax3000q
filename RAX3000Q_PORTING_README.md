@@ -579,7 +579,12 @@ make -j$(nproc) world
 4. 基本网络/服务：host ping 设备 50 包 0% 丢包 avg 0.665 ms（min/max 0.539/0.833）；设备 ping host 50 包 0% 丢包 avg 0.831 ms（0.593–1.258）；SSH、LuCI 根页面 HTTP 200、hostapd/usteerd/uhttpd/rpcd 正常；空闲 MemAvailable 48.5–49.5 MiB（SSH 传输后瞬时 35.1 MiB）；CPU 可用频率 `1008000 1296000`，governor `schedutil`，重启后读数 1296000、空闲 1008000；zram0 swap 87036 KB。
 5. LuCI Software / apk：`/usr/bin/apk` sha256 `3b3a8f45098023117c85e39ffadc0f5101f3203468c5175727c744a77fd89213`；`/usr/libexec/package-manager-call list-installed` / `list-available` 均 rc=0 且 0 ms 返回；上传 7.4.0 packages 配置构建的 `luci-i18n-base-pl` 执行 `apk add --simulate --allow-untrusted` 返回 rc=0、`OK: 31.1 MiB in 191 packages`，`/etc/apk/world`（`f233f987...`）与 `/lib/apk/db/installed`（`1b2b5077...`）哈希保持不变。
 6. 日志：`daemon.err` 每次启动仍仅为已知 3 条良性提示（`procd` 尝试 `IPQ5018`/`QCN6122` 的 `firmware-2.bin` 回退 API1，`modprobe` 无 `ath11k_pci`）；内核日志仅已知良性 `psci`、`overlayfs null uuid`、`qmi ignore invalid mem req type 10`、`workqueue deprecated` 等提示，无 WARN/oops、NSS/ath11k/DSA/UBI 异常；连续重启 2 次后 NSS 仍为 `OFFLOAD ACTIVE`、双频 AP 正常。
-7. **WAN 链路说明**：回归时 `wan` 口为 `NO-CARRIER`（物理链路无载波；刷机前 7.3.11 运行日志已出现 `wan: Link is Down`），因此本轮未复测 WAN DHCP/PPPoE/外网连通性与前次外网吞吐；LAN/DSA、双频 Wi-Fi、NSS/ECM/wifili offload 与本地网络均验证通过。
+7. **WAN/外网与转发 offload 实测**（WAN 接通后补测）：
+   - WAN：`wan@eth0` 1 Gbps/Full 链路正常，DHCPv4 获取地址/默认路由/DNS，IPv6 获得全局地址、`/56` 前缀委派与默认路由，`srcnat_wan` IPv4 masquerade 规则生效。
+   - 外网连通性：网关与外部 IPv4/IPv6 ICMP 均 0% 丢包（外部 IPv4 平均约 22 ms、IPv6 约 24 ms），DNS A/AAAA 解析及 HTTP/HTTPS 1 MiB 下载正常。
+   - 单客户端双频外网转发：5G 第二轮连接 59 s 内累计下行 453.1 MB / 上行 71.5 MB（首轮 5G 约 55 MB 下行 / 3.5 MB 上行）；2.4G 约 45 s 内约 197 MB 下行 / 54 MB 上行。5G 链路信号 -38～-44 dBm，协商速率最高 1200.9 Mbps（80 MHz HE-MCS11 NSS2），tx retries/failed/rx drop 均为 0。
+   - offload 实测：全程 `OFFLOAD ACTIVE`，NSS 固件 heartbeat ~1457–1578 pkts/s，NSS core0 占用 3–5%；ECM 加速 IPv4 连接峰值 193（5G 首轮 177–193、2.4G 115–154、结束 80–95）；`eth0` offload 累计由空闲基线 0.4% tx / 0.0% rx 升至测试结束 96.4% tx（235,207/243,900 包）与 98.8% rx（538,704/545,216 包）；DSA `wan` 累计 240,674 tx / 544,193 rx 包；Wi-Fi offload `wifili` active：QCN6122 tx 380,316 / reorder 185,861 / delivered 149,942 包，IPQ5018 tx 165,871 / reorder 123,754 / delivered 90,850 包。
+   - 末段 30 s（5 个样本）连续采样：WAN TX 平均约 23.6 Mbps（首两个样本间），其后约 2–3 Mbps 双向；5G 大流量下行阶段早于采样窗口，按累计计数核算。测试期间 `eth0`/`wan`/`phy0-ap0`/`phy1-ap0` 错误与丢包均为 0，`lan1`/`br-lan` 既有 drop 计数无新增，日志无 NSS/ath11k/ECM WARN/oops；结束时空闲 MemAvailable 约 43 MiB（conntrack 931 条），温度 57–59 °C。
 
 基准对比（同一设备 `192.168.1.1`，7.3.11 与 7.4.0 对照；SSH 吞吐为 16 MiB ×3 次中位数，reboot 为 2 次 SSH 恢复时间，ping 50 包）：
 
@@ -616,8 +621,8 @@ make -j$(nproc) world
 ### 17.4 归档压缩包
 
 - 路径：`~/RAX3000QY_FIRMWARES/RAX3000QY_20261224-7.4.0.zip`
-- 大小/内容：67,447,758 字节（约 64.3 MiB），298 个文件，包含 256 个 `.apk`
-- SHA256：`457da885ca261dd98a529dcd237ffe9c1cb45f719aef7aa14963ebb6c85e9ca8`
+- 大小/内容：67,447,836 字节（约 64.3 MiB），298 个文件，包含 256 个 `.apk`
+- SHA256：`db17cab7e789d226160022ccec41c74b769993a15e81a3b0f1e0660465e30efc`（README.txt 已更新 WAN/offload 实测说明；固件与软件包二进制未变）
 - 目录结构：
   - `firmware/`：9 个已测试 DEFAULT 固件及元数据文件（见 17.2 表，revision `r0+40359-3abb85f3ce`，kernel 7.4.0）
   - `packages/target/qualcommax/ipq50xx/packages/`：target 内核模块与软件包及索引（143 个 `.apk`，对应 packages 配置内核 `7.4.0~6ce6c1caa0fdc9cc1736febbed902b00`）
