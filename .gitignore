@@ -36,3 +36,6 @@ git-src
 .ccache
 .sccache
 .vscode*
+# Claude Code local state, tools and caches
+/.claude/
+/.mcp.json
