@@ -1,0 +1,237 @@
+diff --git a/qca-nss-clients/patches/0001-qca-nss-clients-build-on-Linux-7.4.patch b/qca-nss-clients/patches/0001-qca-nss-clients-build-on-Linux-7.4.patch
+new file mode 100644
+index 0000000..248165f
+--- /dev/null
++++ b/qca-nss-clients/patches/0001-qca-nss-clients-build-on-Linux-7.4.patch
+@@ -0,0 +1,144 @@
++From: OpenWrt RAX3000Q port
++Subject: [PATCH] qca-nss-clients: build on Linux 7.4
++
++Linux 7.4 renamed skb_unshare() to skb_unclone_full() with the same
++semantics, and replaced the global arp_tbl with per-net arp_table()
++and the ipv4_neigh_lookup()/ipv4_neigh_create() helpers. Use the 7.4
++APIs on 7.4 and keep the previous calls for older kernels (6.18/7.3).
++---
++--- a/openvpn/src/nss_ovpnmgr_tun.c
+++++ b/openvpn/src/nss_ovpnmgr_tun.c
++@@ -18,6 +18,7 @@
++  * nss_ovpnmgr_tun.c
++  */
++ #include <linux/etherdevice.h>
+++#include <linux/version.h>
++ #include <linux/types.h>
++ #include <linux/module.h>
++ #include <linux/if_tun.h>
++@@ -1078,7 +1079,11 @@
++ 	 * Check if skb is shared
++ 	 */
++ 	if (unlikely(skb_shared(skb))) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		skb = skb_unclone_full(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#else
++ 		skb = skb_unshare(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#endif
++ 		if (!skb) {
++ 			nss_ovpnmgr_trace("%px: unable to expand skb, dev = %s\n", tun, tun_dev->name);
++ 			err = -ENOSPC;
++--- a/dtls/v2.0/nss_dtlsmgr_ctx_dev.c
+++++ b/dtls/v2.0/nss_dtlsmgr_ctx_dev.c
++@@ -20,6 +20,7 @@
++  */
++ 
++ #include <linux/types.h>
+++#include <linux/version.h>
++ #include <linux/ip.h>
++ #include <linux/tcp.h>
++ #include <linux/module.h>
++@@ -354,7 +355,11 @@
++ 	 * Check if skb is shared; unshare in case it is shared
++ 	 */
++ 	if (skb_shared(skb))
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		skb = skb_unclone_full(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#else
++ 		skb = skb_unshare(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#endif
++ 
++ 	nss_dtlsmgr_trace("%px: TX packet for DTLS encapsulation, ifnum(%d)", dev, encap->ifnum);
++ 
++--- a/ipsecmgr/v2.0/nss_ipsecmgr_tunnel.c
+++++ b/ipsecmgr/v2.0/nss_ipsecmgr_tunnel.c
++@@ -18,6 +18,7 @@
++  *	NSS to HLOS IPSec Manager
++  */
++ #include <linux/types.h>
+++#include <linux/version.h>
++ #include <linux/ip.h>
++ #include <linux/of.h>
++ #include <linux/ipv6.h>
++@@ -103,7 +104,11 @@
++ 	 * Check if skb is shared
++ 	 */
++ 	if (unlikely(skb_shared(skb))) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		skb = skb_unclone_full(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#else
++ 		skb = skb_unshare(skb, in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
+++#endif
++ 		if (!skb)
++ 			return NETDEV_TX_OK;
++ 	}
++--- a/netlink/nss_nlipv4.c
+++++ b/netlink/nss_nlipv4.c
++@@ -20,6 +20,7 @@
++  */
++ 
++ #include <linux/kernel.h>
+++#include <linux/version.h>
++ #include <linux/module.h>
++ #include <linux/types.h>
++ #include <linux/if.h>
++@@ -144,7 +145,11 @@
++ 	/*
++ 	 * neighbour lookup using IP address, device in the arp table
++ 	 */
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++	neigh = ipv4_neigh_lookup(dst->dev, &ip_addr);
+++#else
++ 	neigh = neigh_lookup(&arp_tbl, &ip_addr, dst->dev);
+++#endif
++ 	if (likely(neigh)) {
++ 		dst_release(dst);
++ 		return neigh;
++--- a/netlink/nss_nludp_st.c
+++++ b/netlink/nss_nludp_st.c
++@@ -23,6 +23,7 @@
++  */
++ 
++ #include <linux/kernel.h>
+++#include <linux/version.h>
++ #include <linux/module.h>
++ #include <linux/netlink.h>
++ #include <linux/vmalloc.h>
++@@ -747,7 +748,11 @@
++ 	/*
++ 	 * neighbour lookup using IP address, device in the arp table
++ 	 */
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++	neigh = ipv4_neigh_lookup(dst->dev, &ip_addr);
+++#else
++ 	neigh = neigh_lookup(&arp_tbl, &ip_addr, dst->dev);
+++#endif
++ 	if (likely(neigh)) {
++ 		dst_release(dst);
++ 		return neigh;
++--- a/gre/nss_connmgr_gre_v4.c
+++++ b/gre/nss_connmgr_gre_v4.c
++@@ -95,7 +95,11 @@
++ 
++ 	neigh = dst_neigh_lookup(&rt->dst, (const void *)&raddr);
++ 	if (!neigh) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		neigh = ipv4_neigh_lookup(rt->dst.dev, (const void *)&raddr);
+++#else
++ 		neigh = neigh_lookup(&arp_tbl, (const void *)&raddr,  rt->dst.dev);
+++#endif
++ 	}
++ 
++ 	if (neigh) {
++@@ -110,7 +114,11 @@
++ 	 * Send arp request
++ 	 */
++ 	if (!neigh) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		neigh = ipv4_neigh_create(rt->dst.dev, &raddr);
+++#else
++ 		neigh = neigh_create(&arp_tbl, &raddr, rt->dst.dev);
+++#endif
++ 		if (IS_ERR_OR_NULL(neigh)) {
++ 			nss_connmgr_gre_warning("Unable to create ARP request neigh for %pI4\n", &raddr);
++ 			ip_rt_put(rt);
+diff --git a/qca-nss-drv/patches/0000-treewide-build-only-for-Linux-6.18-and-7.3.patch b/qca-nss-drv/patches/0000-treewide-build-only-for-Linux-6.18-and-7.3.patch
+index 1c76b41..af5b368 100644
+--- a/qca-nss-drv/patches/0000-treewide-build-only-for-Linux-6.18-and-7.3.patch
++++ b/qca-nss-drv/patches/0000-treewide-build-only-for-Linux-6.18-and-7.3.patch
+@@ -163,7 +163,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+   * the skb recycle code must be checked against Linux skb handling.
+   *
+ - * Tested on: 3.4, 3.10, 3.14, 3.18, 4.4, 5.4 and 6.6
+-+ * Tested on: 3.4, 3.10, 3.14, 3.18, 4.4, 5.4, 6.6, 6.12 and 6.18
+++ * Tested on: 3.4, 3.10, 3.14, 3.18, 4.4, 5.4, 6.6, 6.12, 6.18, 7.3 and 7.4
+   */
+ -#if (!( \
+ -(((LINUX_VERSION_CODE >= KERNEL_VERSION(3, 4, 0)) && (LINUX_VERSION_CODE < KERNEL_VERSION(3, 5, 0)))) || \
+@@ -174,7 +174,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+ -(((LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)) && (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0)))) || \
+ -(((LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)) && (LINUX_VERSION_CODE < KERNEL_VERSION(6, 7, 0))))))
+ +#if !((LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 19, 0)) || \
+-+      (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(7, 4, 0)))
+++      (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(7, 5, 0)))
+  #error "Check skb recycle code in this file to match Linux version"
+  #endif
+  
+diff --git a/qca-nss-ecm/patches/0062-qca-nss-ecm-build-on-Linux-7.4.patch b/qca-nss-ecm/patches/0062-qca-nss-ecm-build-on-Linux-7.4.patch
+new file mode 100644
+index 0000000..5b04515
+--- /dev/null
++++ b/qca-nss-ecm/patches/0062-qca-nss-ecm-build-on-Linux-7.4.patch
+@@ -0,0 +1,59 @@
++From: OpenWrt RAX3000Q port
++Subject: [PATCH] qca-nss-ecm: build on Linux 7.4
++
++Linux 7.4 replaced the global arp_tbl with the per-net arp_table()
++and the ipv4_neigh_lookup()/ipv4_neigh_create() helpers. Use those on
++7.4 and keep the old calls for 6.18/7.3.
++---
++--- a/ecm_interface.c
+++++ b/ecm_interface.c
++@@ -7,6 +7,7 @@
++  */
++ 
++ #include <linux/types.h>
+++#include <linux/version.h>
++ #include <linux/ip.h>
++ #include <linux/tcp.h>
++ #include <linux/module.h>
++@@ -1526,7 +1527,11 @@
++ 
++ 	neigh = dst_neigh_lookup(dst, &ipv4_addr);
++ 	if (!neigh) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		neigh = ipv4_neigh_lookup(dst->dev, &ipv4_addr);
+++#else
++ 		neigh = neigh_lookup(&arp_tbl, &ipv4_addr, dst->dev);
+++#endif
++ 	}
++ 	if (!neigh) {
++ 		rcu_read_unlock();
++@@ -1696,7 +1701,11 @@
++ 	}
++ 
++ 	rcu_read_lock();
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++	neigh = ipv4_neigh_lookup(dev, &be_addr);
+++#else
++ 	neigh = neigh_lookup(&arp_tbl, &be_addr, dev);
+++#endif
++ 	if (!neigh) {
++ 		rcu_read_unlock();
++ 		DEBUG_WARN("no neigh\n");
++@@ -2406,9 +2415,17 @@
++ 	 * If we don't have this neighbor, create it before sending the arp request,
++ 	 * so that when we receive the arp reply we update the neigh entry.
++ 	 */
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++	neigh = ipv4_neigh_lookup(dest_dev, &ipv4_addr);
+++#else
++ 	neigh = neigh_lookup(&arp_tbl, &ipv4_addr, dest_dev);
+++#endif
++ 	if (!neigh) {
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+++		neigh = ipv4_neigh_create(dest_dev, &ipv4_addr);
+++#else
++ 		neigh = neigh_create(&arp_tbl, &ipv4_addr, dest_dev);
+++#endif
++ 		if (IS_ERR_OR_NULL(neigh)) {
++ 			DEBUG_WARN("Unable to create ARP request neigh for %pI4\n", &ipv4_addr);
++ 			return;
