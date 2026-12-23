@@ -199,13 +199,34 @@ static int g8_block_ports(struct mii_bus *bus)
 	return g8_error ? g8_error : ret;
 }
 
+static struct mii_bus *mdio_bus_from_dev_name(const char *name,
+					      unsigned int *addr)
+{
+	const char *colon = strrchr(name, ':');
+	char bus_id[64];
+	unsigned int a;
+	size_t len;
+
+	if (!colon || colon == name || !addr)
+		return NULL;
+	if (kstrtouint(colon + 1, 16, &a))
+		return NULL;
+	len = colon - name;
+	if (len >= sizeof(bus_id))
+		return NULL;
+	memcpy(bus_id, name, len);
+	bus_id[len] = '\0';
+	*addr = a;
+	return mdio_find_bus(bus_id);
+}
+
 static int fixup_vlans(struct mii_bus *bus);
 static int fixup_wake_phys(void);
 
 static int fixup_switch(void)
 {
-	struct device *d;
 	struct mii_bus *bus;
+	unsigned int via_addr;
 	int p, ret;
 	u32 status;
 
@@ -216,10 +237,9 @@ static int fixup_switch(void)
 	if (!ports)
 		return -EINVAL;
 
-	d = bus_find_device_by_name(&mdio_bus_type, NULL, bus_via);
-	if (!d)
+	bus = mdio_bus_from_dev_name(bus_via, &via_addr);
+	if (!bus)
 		return -ENODEV;
-	bus = to_phy_device(d)->mdio.bus;
 
 	/* Identify the chip before any configuration or failure-path writes. */
 	status = g8_read(bus, G8_MASK_CTRL);
@@ -317,14 +337,14 @@ static int fixup_switch(void)
 	}
 	pr_info("qca8337-nss: verified fabric enabled: cpu=%u ports=0x%02x\n",
 		cpu_port, ports);
-	put_device(d);
+	put_device(&bus->dev);
 	return 0;
 failed:
 	/* MDIO failure can prevent blocking too; do not retry with defaults. */
 	g8_block_ports(bus);
 	pr_err("qca8337-nss: fabric setup failed (%d), port blocking attempted\n", ret);
 out:
-	put_device(d);
+	put_device(&bus->dev);
 	return ret;
 }
 
@@ -524,22 +544,28 @@ static int fixup_wake_phys(void)
 		return -ENOMEM;
 	cur = buf;
 	while ((tok = strsep(&cur, ","))) {
-		struct device *d;
+		struct mii_bus *bus;
 		struct phy_device *phydev;
+		unsigned int addr;
 		int bmcr;
 
 		if (!*tok)
 			continue;
-		d = bus_find_device_by_name(&mdio_bus_type, NULL, tok);
-		if (!d) {
+		bus = mdio_bus_from_dev_name(tok, &addr);
+		if (!bus) {
 			pr_warn("qca8337-nss: wake: no mdio dev %s\n", tok);
 			continue;
 		}
-		phydev = to_phy_device(d);
+		phydev = mdiobus_get_phy(bus, addr);
+		if (!phydev) {
+			pr_warn("qca8337-nss: wake: no phy at %s\n", tok);
+			put_device(&bus->dev);
+			continue;
+		}
 		bmcr = phy_read(phydev, MII_BMCR);
 		if (bmcr < 0) {
 			ret = bmcr;
-			put_device(d);
+			put_device(&bus->dev);
 			break;
 		}
 		pr_info("qca8337-nss: %s BMCR=0x%04x%s\n", tok, bmcr,
@@ -553,7 +579,7 @@ static int fixup_wake_phys(void)
 			else
 				pr_info("qca8337-nss: %s woken, BMCR=0x%04x\n", tok, bmcr);
 		}
-		put_device(d);
+		put_device(&bus->dev);
 		if (ret < 0)
 			break;
 	}
