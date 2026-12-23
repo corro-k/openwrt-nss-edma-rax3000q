@@ -58,6 +58,9 @@ else
 
   ifneq (,$(findstring -rc,$(LINUX_VERSION)))
       LINUX_SOURCE:=linux-$(LINUX_VERSION).tar.gz
+  else ifneq ($(LINUX_VERSION),$(patsubst %.0,%,$(LINUX_VERSION)))
+      # mainline x.y.0 tarballs are published as linux-x.y.tar.xz
+      LINUX_SOURCE:=linux-$(patsubst %.0,%,$(LINUX_VERSION)).tar.xz
   else
       LINUX_SOURCE:=linux-$(LINUX_VERSION).tar.xz
   endif

@@ -26,11 +26,17 @@ ifeq ($(strip $(CONFIG_EXTERNAL_KERNEL_TREE)),"")
   ifeq ($(strip $(CONFIG_KERNEL_GIT_CLONE_URI)),"")
     define Kernel/Prepare/Default
 	$(LINUX_CAT) $(DL_DIR)/$(LINUX_SOURCE) | $(TAR) -C $(KERNEL_BUILD_DIR) $(TAR_OPTIONS)
+	if [ "$(LINUX_VERSION)" != "$(patsubst %.0,%,$(LINUX_VERSION))" ] && [ -d $(KERNEL_BUILD_DIR)/linux-$(patsubst %.0,%,$(LINUX_VERSION)) ]; then \
+		mv $(KERNEL_BUILD_DIR)/linux-$(patsubst %.0,%,$(LINUX_VERSION)) $(LINUX_DIR); \
+	fi
 	$(Kernel/Patch)
     endef
   else
     define Kernel/Prepare/Default
 	$(LINUX_CAT) $(DL_DIR)/$(LINUX_SOURCE) | $(TAR) -C $(KERNEL_BUILD_DIR) $(TAR_OPTIONS)
+	if [ "$(LINUX_VERSION)" != "$(patsubst %.0,%,$(LINUX_VERSION))" ] && [ -d $(KERNEL_BUILD_DIR)/linux-$(patsubst %.0,%,$(LINUX_VERSION)) ]; then \
+		mv $(KERNEL_BUILD_DIR)/linux-$(patsubst %.0,%,$(LINUX_VERSION)) $(LINUX_DIR); \
+	fi
     endef
   endif
 else
