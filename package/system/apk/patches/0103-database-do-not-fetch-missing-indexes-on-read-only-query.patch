@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude Code <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 01:30:00 +0800
+Subject: [PATCH] database: do not fetch missing repository indexes on read-only queries
+
+is_index_stale() marks a repository stale when its cached index is
+missing, so a read-only `apk query --available` tries to download the
+index of every configured repository. On a disconnected device such a
+query blocks for the network timeout of each repository and the LuCI
+Software page stays on "Loading view" for tens of seconds.
+
+Only a WRITE operation (apk update, apk add, apk upgrade) refreshes a
+missing index; read-only queries use the cached indexes if present and
+otherwise fail fast, like apk's --no-network cache lookup.
+
+Signed-off-by: Claude Code <noreply@anthropic.com>
+---
+ libapk/database.c | 8 ++++++++++++++++---
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+--- a/libapk/database.c
++++ b/libapk/database.c
+@@ -1615,8 +1615,12 @@
+ 		if (!ac->cache_max_age) return true;
+ 		if (ac->force & APK_FORCE_REFRESH) return true;
+ 	}
+-	if (apk_repo_index_cache_url(db, repo, &cache_fd, cache_filename, sizeof cache_filename) < 0) return true;
+-	if (fstatat(cache_fd, cache_filename, &st, 0) != 0) return true;
++	// A read-only query must not fetch a repository index that is not in
++	// the cache: only apk update/apk add (WRITE) refresh missing indexes.
++	// Otherwise every `apk query --available` on a disconnected device
++	// blocks on the network timeout for each configured repository.
++	if (apk_repo_index_cache_url(db, repo, &cache_fd, cache_filename, sizeof cache_filename) < 0) return autoupdate;
++	if (fstatat(cache_fd, cache_filename, &st, 0) != 0) return autoupdate;
+ 	repo->mtime = st.st_mtime;
+ 	if (!autoupdate) return false;
+ 	return (time(NULL) - st.st_mtime) > ac->cache_max_age;

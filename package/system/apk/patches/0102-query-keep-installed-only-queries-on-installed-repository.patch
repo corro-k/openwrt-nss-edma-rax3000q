@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude Code <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 01:30:00 +0800
+Subject: [PATCH] query: keep installed-only queries on the installed repository
+
+An installed-only query is answered by the installed database, but when
+--from system is passed explicitly, apk_query_prepare() returns early
+and the system repositories are opened too. On a disconnected device
+every repository then waits for its network timeout before the query
+can report the installed packages.
+
+Keep the installed-only query on the installed database regardless of
+--from; repository packages never match an --installed filter.
+
+Signed-off-by: Claude Code <noreply@anthropic.com>
+---
+ libapk/query.c | 8 +++++++++++++++---
+ 1 file changed, 7 insertions(+), 1 deletions(-)
+
+--- a/libapk/query.c
++++ b/libapk/query.c
+@@ -109,12 +109,18 @@
+ {
+ 	struct apk_query_spec *qs = &ac->query;
+ 
++	// An installed-only query is answered by the installed repository; do
++	// not open the system repositories even if --from selected them.
++	if (qs->filter.installed && !qs->filter.available) {
++		ac->open_flags |= APK_OPENF_NO_SYS_REPOS;
++		return;
++	}
++
+ 	// explicit --from selects the sources, the filters must not enable additional sources
+ 	if (qs->mode.from_set || !qs->filter.installed) return;
+ 
+ 	// --installed implies --from installed, unless --available needs the repositories
+ 	ac->open_flags &= ~(APK_OPENF_NO_SYS_REPOS | APK_OPENF_NO_INSTALLED_REPO | APK_OPENF_NO_INSTALLED);
+-	if (!qs->filter.available) ac->open_flags |= APK_OPENF_NO_SYS_REPOS;
+ }
+ 
+ static int serialize_blobptr_array(struct apk_serializer *ser, struct apk_blobptr_array *a)
