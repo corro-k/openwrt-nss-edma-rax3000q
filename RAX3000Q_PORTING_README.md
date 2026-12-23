@@ -1,6 +1,6 @@
 # CMCC RAX3000Q / RAX3000QY OpenWrt 移植说明
 
-本文档记录 CMCC RAX3000Q（含 RAX3000QY）在 `rax3000q-port` 分支上的移植基线、硬件适配、关键问题处理、NSS/Wi-Fi 功能、DEFAULT 镜像组合及验证结果。
+本文档记录 CMCC RAX3000Q（含 RAX3000QY）的移植基线、硬件适配、关键问题处理、NSS/Wi-Fi 功能、DEFAULT 镜像组合及验证结果；2026-12-24 Linux 7.3.10 适配与回归记录位于独立测试分支 `rax3000q-kernel-7.3.10`（未合并到 `rax3000q-port`，见第 15 节）。
 
 ## 1. 硬件概要
 
@@ -28,8 +28,8 @@
 
 ## 2. 软件基线与版本
 
-- 分支：`rax3000q-port`（基于 `c3po-tag-8021q`）
-- OpenWrt：main（SNAPSHOT），Linux 6.18.67
+- 分支：移植基线 `rax3000q-port`（基于 `c3po-tag-8021q`）；Linux 7.3.10 独立测试分支 `rax3000q-kernel-7.3.10`
+- OpenWrt：main（SNAPSHOT），Linux 6.18.67（2026-12-24 独立测试分支 `rax3000q-kernel-7.3.10` 启用 testing kernel 7.3.10，见第 15 节）
 - NSS 路径：上游 `stmmac` / `dwmac-ipq5018` + `qca-dwmac-nss` 胶水层
 - NSS 固件：12.2-156，256 MB 板使用 NSS low profile
 - DSA / 交换拓扑：`qca8k` QCA8337 + `tag_8021q`（`qca-8021q` tagger）+ `qca-dsa-nss`
@@ -191,15 +191,15 @@ make defconfig
 make -j$(nproc)
 ```
 
-当前 DEFAULT 构建产物（SHA256）：
+当前 DEFAULT 测试固件产物（SHA256，2026-12-24 修复 LuCI Software 页面卡顿后的版本，revision `r40088+260-49e4a70650`，kernel 7.3.10）：
 
 | 文件 | SHA256 |
 |---|---|
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `11b58e7a3c60035bde3c26e1a6109e06d47a45267454348b13a0f6e108f97c63` |
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `a77e3419ec4a4619744f36c850e81409c84dd925a228ad2ef0f6ad872951c46f` |
-| `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `2a2d170ded85cdf26040470bceb252ceabae3959c9401a4b32e9be5f53c454ae` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `9a61dcd7c6447a0d38dfa2ce0dfc30ca3bd6e65f99171466b1ca792430ffd11a` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `dda4f5ed712f0b58f39874eaed713694f20892a2c7dacfba3f9e3864cbaa8e8b` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `6b544203b2ecd48891a4a5ce7e3bec8d85d504ca4298f8e90bd5648e445864fc` |
 
-> 上表为 2026-12-23 上游同步后的最新测试版本（revision `r0+40104-fdcaf266a1`，kernel 6.18.68）；`bin/` 中产物随后会被 packages 配置的 `make world` 覆盖，历史测试固件以 `~/RAX3000QY_FIRMWARES/RAX3000QY_20261223-6.18.68.zip` 为准，详见第 14 节。
+> 上表为 2026-12-24 Linux 7.3.10 testing kernel 适配及 apk-tools 只读查询修复后的最新测试版本（测试分支 `rax3000q-kernel-7.3.10`，kernel 7.3.10），已刷入测试设备 `192.168.1.1` 并通过回归。最终使用 `.config-rax3000q-packages` 执行 `make world` 生成软件包仓库时会覆盖 `bin/targets/` 中的镜像产物，测试通过的 DEFAULT 固件及 packages 以 `~/RAX3000QY_FIRMWARES/RAX3000QY_20261224-7.3.10.zip` 与 `.claude/firmware-7.3.10/` 归档为准，详见第 15 节与第 14 节。
 
 验证流程：通过已有可启动 ramdisk/固件 SSH 到 `192.168.1.1`，`sha256sum` 校验后 `sysupgrade -n -v /tmp/sysupgrade.bin` 写入 NAND 活动槽位，重启验证；本次 DEFAULT 固件已验证 `sysupgrade -n`、重复重启、MAC 派生、默认 Wi-Fi 自动开启、LuCI、zram、usteer、NSS/ECM/VLAN/PPPoE 模块。
 
@@ -245,6 +245,8 @@ make -j$(nproc)
 
 - `ipq50xx-rax3000q-2026.12.21` — 移植基础版本（不含 DEFAULT 功能集合/默认开放 WiFi 预置）
 - `ipq50xx-rax3000q-2026.12.21-DEFAULT` — DEFAULT 功能集合版本，默认双频开放且启用 AP（`RAX3000Q-2G` / `RAX3000Q-5G`）
+- `ipq50xx-rax3000q-2026.12.23-kernel-6.18.68-stable` — 2026-12-23 上游同步与 6.18.68 回归，`rax3000q-port` 分支基线
+- `ipq50xx-rax3000q-2026.12.24-kernel-7.3.10` — 2026-12-24 Linux 7.3.10 适配、apk-tools 修复与回归，指向独立测试分支 `rax3000q-kernel-7.3.10` 最终提交
 
 ## 13. 已知限制与后续建议
 
@@ -319,3 +321,128 @@ make -j$(nproc) world
   - `packages/packages/aarch64_cortex-a53/{base,luci,nss,packages}/`：架构相关软件包仓库
   - `configs/`：`.config-rax3000q-default` 与 `.config-rax3000q-packages`
   - `README.txt`、`SHA256SUMS.txt`
+
+## 15. 2026-12-24 上游同步与 Linux 7.3.10 内核适配
+
+### 15.1 同步流程
+
+- 本地基线分支：`rax3000q-port`（同步前 HEAD `07b390aba7`）。
+- 上游 OpenWrt main：`upstream/main`，同步时 HEAD `60bf4f5a29`（2026-12-23，相对 2026-12-21 合并点 `7e28f7a2c5` 新增 77 个提交，包含 qualcommax qca_ppe/qca_edma 修复、qca8081/ipq60xx 修复、工具链/Rust/cmake/meson 更新等）。
+- 上游 PR：`https://github.com/openwrt/openwrt/pull/27228`（将 Linux 7.3.10 作为 qualcommax 的 testing kernel，head `47bc694e8b`，基于 main `a2147fdafc`，共 160 个提交，前 74 个为 #27168 generic 7.3 bring-up）。
+- 按 OpenWrt 合并式历史管理：从 `rax3000q-port` 创建测试分支 `rax3000q-kernel-7.3.10`，先合入 `upstream/main`（合并提交 `98ccf9ce7d`，无冲突），再合入 PR（合并提交 `ce67469569`）。合并冲突共 3 处并已按本设备需求解决：
+  - `target/linux/qualcommax/dts/ipq5018-qcn6122.dtsi`：保留本地多 PD/wcss-sec 布局与 QCN6122 节点定义，不合入 PR 针对旧 MPD 节点的 `smem-states` 片段；
+  - `patches-6.18/0815-...passing-v1-bootargs.patch`、`0818-...skip-MSA-lock...patch`：沿用本地已改用 `wcss_sec` 的做法保持删除（本地以 `0813-remoteproc-qcom_q6v5_wcss_sec-support-passing-v1-boo.patch` 替代）。
+- PR 合并后 qualcommax `Makefile` 提供 `KERNEL_TESTING_PATCHVER:=7.3`，`include/kernel-version.mk` 通过 `CONFIG_TESTING_KERNEL=y` 选择 7.3.10；`target/linux/generic/` 新增 7.3 backport/pending/hack/config/file 集，qualcommax 新增 130 个 patches-7.3 及 `config-7.3` / 各 subtarget `config-7.3`。
+- 验收完成后按 2026-12-24 最新要求：测试分支 `rax3000q-kernel-7.3.10` 独立保留，**不合并到 `rax3000q-port`**；`rax3000q-port` 保持同步前基线 `07b390aba7`（标签 `ipq50xx-rax3000q-2026.12.23-kernel-6.18.68-stable`）。测试分支包含上游主分支合并 `98ccf9ce7d`、PR 合并 `ce67469569`、移植提交 `8e8e698aa3`/`6ad963f997`/`b44b35bf6d` 及文档提交；标签 `ipq50xx-rax3000q-2026.12.24-kernel-7.3.10` 打在测试分支最终提交上。
+
+### 15.2 Linux 7.3.10 平台与 NSS 适配
+
+只保留当前设备（RAX3000Q/ipq50xx）构建与运行所需的内容，未移植其他设备/非当前设备必需的补丁：
+
+- generic `pending-7.3` 新增 14 个补丁：`682`（ipmr GSO）、`714`（DSA PHY-to-PHY CPU link conduit）、`759`/`762a-d`/`763`（qca8k MDIO 寄存器访问与 MIB 统计）、`761`（qca8k qca-8021q tagger）、`770`（stmmac RX ring gfp）、`779`/`782`/`784`/`785`（tag_8021q/tag_qca_8021q 修复）。
+- qualcommax `patches-7.3` 新增 28 个补丁：`0192`/`0193`（ath11k WiFi power mode、IPQ5018 NSS core clock）、`0423`（qpic-snand 从 bootloader 读取 ECC 强度）、`0813`（wcss_sec v1 bootargs，适配 7.3 的 generic 830 wcss-sec 驱动）、`0818`（NSS reserved memory）、`0955`/`0956`-`0958e`（stmmac DSA conduit 与 NSS firmware GMAC claim API 系列）、`0959a`/`0959b`/`0959e`（tag_8021q VLAN upper 处理与 qca8k 802.1Q upper 保持）、`0960`/`0961`/`0963`/`0966`/`0966a`/`0969`/`0971`（ECM CORE/PPPoE/DSCPREMARK/bridge/RCU/qdisc/ipmr hook）、`0973`-`0975`（IPQ5018 CPU boost 至 1296 MHz）。
+- 补丁/驱动适配：
+  - `0189`：`ipq5018.dtsi` 的 `q6_region` 保持本地 `0x1700000` 大小；
+  - `0956`：将 qca-etype 并入已含 qca-8021q 的 `qca8k_change_tag_protocol`（支持 `qca`/`qca-etype`/`qca-8021q`，`qca-etype` 与 `qca` 间仅切换 HEADER_CTRL，其余走 tag_8021q 注册/注销），`DSA_TAG_PROTO_QCA_8021Q` 在 7.3 枚举取未占用值 40；
+  - `0955`/`0956` stmmac 系列、`0813` wcss_sec、`0960`（neighbour 7.3 使用 `call_netevent_notifiers`、`br_private.h` 新增声明）、`0969`（`TCQ_F_DEQUEUE_DROPS` 上下文）、`0971`（7.3 `mroute_clean_tables()` 增加 `dev_kill_list` 参数且 `call_ip6mr_mfc_entry_notifiers` 参数变化）等按 7.3 源码刷新上下文；
+  - `0961` ECM PPPoE：7.3 移除 `struct ppp->dev`，改用 `netdev_from_priv(ppp)`；
+  - `package/kernel/qca8337-nss`：7.3 的 `mdio_bus_type` 为 phylib 内部 `const` 符号不再对模块导出，改用 `mdio_find_bus()` + `mdiobus_get_phy()` 按 mdio 设备名查找总线与 PHY；
+  - 内核配置：`target/linux/qualcommax/config-7.3` 增加 `CONFIG_NET_DSA_TAG_NONE=y`、`CONFIG_NF_CONNTRACK_DSCPREMARK_EXT=y`；`ipq50xx/config-7.3` 增加 `CONFIG_NET_DSA_TAG_QCA_8021Q=y`、`CONFIG_DEVMEM=y`、`CONFIG_MAGIC_SYSRQ_SERIAL=y`、`CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x1b6`；
+  - 未移植与当前设备无关的补丁：AN8855/RTL8365MB/YT92xx 交换机与 8021q tagger 系列、ipq8074 ramoops、其他 ipq50xx 板专属补丁；当前设备构建不需要这些补丁，`make world` 在现有 `.config` 下退出码 0。
+
+### 15.3 配置基线
+
+- 启用 testing kernel 并刷新 `.config-rax3000q-default`（与 `.config` 同步）：47 个符号变化，主要包括 `CONFIG_TESTING_KERNEL=y`、`CONFIG_LINUX_7_3=y` 取代 `CONFIG_LINUX_6_18`、以及 PR/上游 main 的包与固件符号变化（新增 `jiorouter_ax6000` ipq-wifi 包、Cypress 固件拆分为 `brcmfmac-firmware-*`、移除 7.3 不提供的 `kmod-crypto-fcrypt`/`kmod-crypto-michael-mic`/`kmod-crypto-pcbc` 等 6.18-only 选项）。DEFAULT 固件包集合保持 199 个 `=y` 包。
+
+### 15.4 LuCI Software 页面长时间 loading view 修复
+
+- 现象：访问 LuCI `Software` 页面长时间停留在 `Loading view…`。
+- 根因：`luci-app-package-manager` 的 `package-manager.js` 在 `downloadLists()` 中用 `Promise.all` 调用 `package-manager-call list-available` 与 `list-installed`，而 `package-manager-call` 分别执行：
+  - `apk query --fields all --format json --installed --from system '*'`
+  - `apk query --fields all --format json --available '*'`
+  旧 apk-tools 中 installed-only 查询使用 `--from system` 时不会走 installed 仓库捷径（实测约 41 s）；`--available` 在索引缓存不存在时由 `is_index_stale()` 触发自动抓取 8 个远端仓库索引，每个连接超时约 5 s（合计约 40 s）。`load()` 返回前 `luci.js` 持续显示 `Loading view…`，因此页面卡住 40–80 s。
+- feeds 检查：本地 `feeds/luci` 固定在 `e1f0fb3912d78784c8d2cb8007808bdc4a141722`；拉取 `origin/master` 到 `b014e84`（2026-12-22）检查，`package-manager-call` 仍保留上述两条命令（后续 `6c407b7` 也仅移除危险 `--rdepends`），因此该卡顿**不是** luci feeds 更新可以解决的，无需变更 feeds 版本依赖；`feeds.buildinfo` 保持锁定：packages `b772122b36b088ac7fcd157201d79b0e9c1c83b8`、luci `e1f0fb3912d78784c8d2cb8007808bdc4a141722`、routing `ea8633da9c461a9bdc62a0323439d31180762e03`、telephony `06feffc2c154993f555b43756ef7db6dd7e58225`、video `55ed35b106afe87ce287fc5362509460d395a80f`、nss `d52b55b982b8e1b61e7764aeb77faaf594ae4857`。
+- 修复（main 仓库 apk-tools，提交 `b44b35bf6d`）：
+  - `package/system/apk/patches/0102-query-keep-installed-only-queries-on-installed-repository.patch`：`apk_query_prepare()` 对 installed-only 查询（`installed && !available`）强制设置 `APK_OPENF_NO_SYS_REPOS`，不打开系统仓库，避免 `--installed --from system` 走远端索引路径；
+  - `package/system/apk/patches/0103-database-do-not-fetch-missing-indexes-on-read-only-query.patch`：`is_index_stale()` 在只读查询遇到索引缓存缺失时不再触发抓取，只有 `WRITE`/autoupdate 才刷新/抓取索引。
+  - 未使用 `--no-network`：`APK_NO_NETWORK` 会将 `available_repos` 清零，导致即使已有索引缓存，`apk query --available` 也永远为空。
+- 验证（新固件设备 `192.168.1.1`）：
+  - `/usr/bin/apk` sha256 `3b3a8f45098023117c85e39ffadc0f5101f3203468c5175727c744a77fd89213`，与构建产物 sstrip 后的二进制一致，版本 `apk-tools 3.0.10_git20261208`；
+  - `package-manager-call list-installed` rc=0、232242 字节、<1 ms（改前约 41 s 的 `apk query --installed --from system`）；`package-manager-call list-available` rc=0、4 字节、<1 ms（冷启动无可达远端索引时快速返回空列表，点击 LuCI “更新列表”或执行 `apk update` 缓存索引后可列出可用包；缓存存在时查询同样快速返回）；
+  - 使用本地构建的 luci 仓库索引执行 `apk add --simulate --allow-untrusted luci-i18n-base-pl`：rc=0，输出 `(1/1) Installing luci-i18n-base-pl (26.353.76370~e1f0fb3)` / `OK: 31.0 MiB in 191 packages`，前后 `/etc/apk/world` 与 `/lib/apk/db/installed` 哈希一致（未写入数据库）。
+
+### 15.5 测试固件与设备回归
+
+测试版本：`r40088+260-49e4a70650`（构建于提交 `b44b35bf6d`；含 7.3.10 移植与 apk-tools 只读查询修复），Linux 7.3.10（`KERNEL_TESTING_PATCHVER=7.3`）；DEFAULT 功能集合，48 MiB A/B 槽位限制校验通过，manifest 共 190 个包（67 个 `kmod-*`，版本均带 `7.3.10` 内核后缀，无 6.18 残留），`sha256sums` 全部校验通过。
+
+| 文件 | SHA256 |
+|---|---|
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-initramfs-uImage.itb` | `9a61dcd7c6447a0d38dfa2ce0dfc30ca3bd6e65f99171466b1ca792430ffd11a` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-factory.ubi` | `dda4f5ed712f0b58f39874eaed713694f20892a2c7dacfba3f9e3864cbaa8e8b` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q-squashfs-sysupgrade.bin` | `6b544203b2ecd48891a4a5ce7e3bec8d85d504ca4298f8e90bd5648e445864fc` |
+| `openwrt-qualcommax-ipq50xx-cmcc_rax3000q.manifest` | `47026fa068c27ce4e2e5dad1e3786e567585704f4446c474d12804bef220dfc8` |
+| `profiles.json` | `e8c9568da4fa64ebc5b7c8be1c6d4b35cb3e33ff6b03a386e1018567012c1497` |
+| `version.buildinfo` | `8b8f3ca359af4598b55a71b63776661489acadd5ee2f75726935eb5cf88bb620`（内容 `r40088+260-49e4a70650`） |
+| `config.buildinfo` | `ee2c0e92c6363be62c5e195d38e9859978ff08156a50868e28b78cf42166cc58` |
+| `feeds.buildinfo` | `55664ab98c1cce04d34d59f2f6ff547d3640d259b26379cf3f8cafa6e91b34c2` |
+
+设备回归（测试设备 `192.168.1.1`，tzparam MAC `7c:6a:60:36:1a:36`）：
+
+1. 刷机前确认全盘 NAND 备份已存在（`.claude/backups/nand-192.168.1.1-20261223-113417/`，19 个分区），并完成配置备份（`config-192.168.1.1-20261224-015810.tar.gz`）。
+2. 校验 sha256 后执行 `sysupgrade -n -v` 清空配置刷写；设备离线后约 67 s SSH 恢复，重启进入 Linux 7.3.10、版本 `r40088+260-49e4a70650`，`/etc/openwrt_release` 与 `/usr/bin/apk` 校验一致，19 个分区与 `tzparam` MAC 读取正常。
+3. 默认配置生效：LAN `192.168.1.1/24`、Wi-Fi `7c:6a:60:56:1a:36` / `7c:6a:60:66:1a:36`，`RAX3000Q-2G`（ch1）/ `RAX3000Q-5G`（ch36）默认开放 AP 自动开启；host ping 设备 10 包 0% 丢包（avg 0.535 ms），设备 ping host 5 包 0% 丢包（avg 0.687 ms）。
+4. NSS：`nss-status` 显示 `OFFLOAD ACTIVE`，固件 `NSS.FW.12.2-156-MP.R`（fw_mask 0x2，heartbeat ~1492 pkts/s）；DSA tagger `qca-8021q`，节点 `wan`（vid 3073，if_num 29）与 `br-lan`（vid 3088，if_num 30）；ECM `loaded=1`、`pppoe-mgr=1`（`bridge-mgr=0`）；Wi-Fi offload `wifili` active。
+5. 基本网络功能：SSH、LuCI 根页面 HTTP 200、`/cgi-bin/luci/` 返回登录页（未登录 403 + `X-Luci-Login-Required: yes`，uhttpd/rpcd 正常）；CPU `scaling_max_freq=1296000`、`scaling_cur_freq=1296000`；MemAvailable 46956 kB；zram0 swap 88060 KB。
+6. 内核日志仅见已知良性提示（`psci: [Firmware Bug]: failed to set PC mode: -1`），无 NSS/ath11k/交换/存储异常；新固件重启后 NSS 仍为 `OFFLOAD ACTIVE`。
+
+基准对比（同一设备 `192.168.1.1`，刷机前 6.18.68 基线与刷机后 7.3.10 测试；SSH 吞吐为 16 MiB ×3 次中位数，reboot 为 2 次 SSH 恢复时间，ping 50 包）。7.3.10 列数据采集自首个通过版本 `r0+40345-ce67469569`；最新 `r40088+260-49e4a70650` 仅增加 apk-tools 用户态补丁，内核/NSS 驱动与配置相同：
+
+| 指标 | 6.18.68 基线 (`r0+40104-fdcaf266a1`) | 7.3.10 测试 (`r0+40345-ce67469569`) |
+|---|---|---|
+| 内核 | Linux 6.18.68 SMP | Linux 7.3.10 SMP PREEMPT |
+| 启动到 SSH 可用（reboot） | 44.9 s / 44.7 s | 47.2 s / 45.9 s |
+| SSH 设备→主机 16 MiB | 14.84 MB/s | 14.40 MB/s |
+| SSH 主机→设备 16 MiB | 13.55 MB/s | 13.85 MB/s |
+| ICMP ping 50 包 | 0% 丢包，avg 0.654 ms（0.459–0.825） | 0% 丢包，avg 0.644 ms（0.505–0.911） |
+| MemAvailable | 45512 kB | 47496 kB |
+| CPU 频率（2 核） | 1296000 / 1296000 | 1296000 / 1296000 |
+| DSA tagger / NSS 模块数 | qca-8021q / 9 | qca-8021q / 9 |
+| NSS / ECM 状态 | OFFLOAD ACTIVE / ECM loaded=1 pppoe-mgr=1 | OFFLOAD ACTIVE / ECM loaded=1 pppoe-mgr=1 |
+| DSA 节点 | wan vid 3073 (if 30), br-lan vid 3088 (if 31) | wan vid 3073 (if 29), br-lan vid 3088 (if 30) |
+| Wi-Fi AP | RAX3000Q-2G ch1 / RAX3000Q-5G ch36 | 同左 |
+| LuCI HTTP | 200 | 200 |
+| dmesg 告警（已知良性 psci） | 1 | 1 |
+
+> 说明：当前测试环境无 WAN 上联和无线 STA，SSH/ICMP 流量为目的地址为路由器本身的 host 路径，未产生可对比的 LAN→WAN 转发吞吐；NSS/ECM/Wi-Fi offload 已确认 active/loaded，与 6.18.68 基线一致。
+
+### 15.6 packages 插件编译配置
+
+新增 `.config-rax3000q-packages`（基于刷新后的 `.config-rax3000q-default`，含 `CONFIG_TESTING_KERNEL=y`），显式以 `=m` 选择 65 个包/模块（沿用 `.github/ci/ipq50xx/kmods-extra.config` 的 33 项请求解析出依赖）：涵盖 `kmod-wireguard`、`kmod-tun`、USB 网卡/串口/存储、`vfat/exfat/ntfs3/f2fs/nfs/cifs` 文件系统及 nls、`gre/vxlan/l2tp/bonding`、nft 扩展、`inet-diag/netlink-diag/nf-conntrack-netlink`、`kmod-ovpn-backports`、`libstdcpp`、LuCI 语言包（pl）；默认已有的 `kmod-zram`、`luci-app-nss` 保持 `=y`。经 `make defconfig` 解析后共 65 个 `CONFIG_PACKAGE_*=m`、199 个 `=y`。
+
+使用方式：
+
+```sh
+cp .config-rax3000q-packages .config
+make defconfig
+make -j$(nproc) world
+```
+
+2026-12-24 apk 修复后已使用该配置完整重编译 packages 仓库（`make world` 退出码 0），并在完成后恢复 `.config` 与 `.config-rax3000q-default` 一致。生成软件包仓库共 256 个 `.apk`：target 仓库 143 个（内核模块与 target 包，均匹配 `kernel=7.3.10~d75f4c2d3572c1f45a6e6da833af8c93-r1`），`aarch64_cortex-a53` 下 base 86、luci 23、nss 2、packages 2；已更新包含完整查询修复的 `apk-mbedtls-3.0.10_git20261208-r1.apk`（sha256 `2180c2ae1328bfde1fd1e9ff92bbae1ab4fcb6393631162454a8c3e3ed523d22`）及仓库索引，并清理旧 6.18 残留包（`kmod-crypto-michael-mic-6.18.68-r1.apk`，7.3 已不再提供该包）。
+
+验证与限制：
+
+- userspace 包已通过设备模拟安装验证：`apk add --simulate --allow-untrusted luci-i18n-base-pl`（luci feed `e1f0fb3`）返回 `OK: 31.0 MiB in 191 packages`，rc=0，数据库未改动。
+- 内核模块包按 `.config-rax3000q-packages` 的内核配置编译，其 vermagic 为 `7.3.10~d75f4c2d3572c1f45a6e6da833af8c93`，与 DEFAULT 固件的 `7.3.10~b36e6c0809b37c53d375b26f7f0ef374` 不同；如要在设备上安装 `kmod-*`，需使用该 packages 配置编译配套固件/模块，或把所需模块编入固件。
+- 本次 packages 编译会覆盖 `bin/targets/qualcommax/ipq50xx/` 中的镜像产物；测试通过的 DEFAULT 固件已单独归档于 `.claude/firmware-7.3.10/` 与下方压缩包。
+
+### 15.7 归档压缩包
+
+- 路径：`~/RAX3000QY_FIRMWARES/RAX3000QY_20261224-7.3.10.zip`
+- 大小/内容：66,668,437 字节（约 63.6 MiB），298 个文件，包含 256 个 `.apk`
+- SHA256：`217c828129c6fb34cb2b114fb1bd0081470bff5f10e11cc1b8b72eb5f89d7359`
+- 目录结构：
+  - `firmware/`：9 个已测试 DEFAULT 固件及元数据文件（见 15.5 表，revision `r40088+260-49e4a70650`，含 apk-tools 修复）
+  - `packages/target/qualcommax/ipq50xx/packages/`：target 内核模块与软件包及索引（143 个 `.apk`，均对应 packages 配置内核 `7.3.10~d75f4c2d3572c1f45a6e6da833af8c93`）
+  - `packages/packages/aarch64_cortex-a53/{base,luci,nss,packages}/`：架构相关软件包仓库（113 个 `.apk`，含已打补丁的 `apk-mbedtls` 及更新索引）
+  - `configs/`：`.config-rax3000q-default` 与 `.config-rax3000q-packages`
+  - `README.txt`（含 revision、apk 修复、测试分支、feeds 版本依赖及 packages 说明）、`SHA256SUMS.txt`（283 个文件校验，`sha256sum -c` 全部通过）
