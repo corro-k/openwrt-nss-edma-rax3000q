@@ -521,6 +521,7 @@ CONFIG_FEED_routing=y
 CONFIG_FEED_telephony=y
 CONFIG_FEED_video=y
 CONFIG_FEED_nss=y
+CONFIG_FEED_vantage=y
 
 #
 # Hardware support
@@ -5477,6 +5478,10 @@ CONFIG_PACKAGE_luci-app-package-manager=y
 # CONFIG_PACKAGE_luci-app-upnp is not set
 CONFIG_PACKAGE_luci-app-usteer=y
 # CONFIG_PACKAGE_luci-app-v2raya is not set
+CONFIG_PACKAGE_luci-app-vantage=y
+CONFIG_PACKAGE_luci-app-vantage-aps=y
+CONFIG_PACKAGE_luci-app-vantage-traffic=y
+CONFIG_PACKAGE_luci-app-vantage-updater=y
 # CONFIG_PACKAGE_luci-app-vnstat2 is not set
 # CONFIG_PACKAGE_luci-app-watchcat is not set
 # CONFIG_PACKAGE_luci-app-weechat is not set
@@ -5493,6 +5498,7 @@ CONFIG_PACKAGE_luci-app-usteer=y
 CONFIG_PACKAGE_luci-theme-bootstrap=y
 # CONFIG_PACKAGE_luci-theme-footstrap is not set
 # CONFIG_PACKAGE_luci-theme-material is not set
+CONFIG_PACKAGE_luci-theme-vantage=y
 # end of 4. Themes
 
 #
@@ -5701,6 +5707,36 @@ CONFIG_PACKAGE_luci-i18n-usteer-pl=m
 # CONFIG_PACKAGE_luci-i18n-usteer-vi is not set
 # CONFIG_PACKAGE_luci-i18n-usteer-zh-cn is not set
 # CONFIG_PACKAGE_luci-i18n-usteer-zh-tw is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-aps-de is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-aps-fa is not set
+CONFIG_PACKAGE_luci-i18n-vantage-aps-pl=m
+# CONFIG_PACKAGE_luci-i18n-vantage-aps-ru is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-aps-zh-cn is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-aps-zh-tw is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-de is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-fa is not set
+CONFIG_PACKAGE_luci-i18n-vantage-pl=m
+# CONFIG_PACKAGE_luci-i18n-vantage-ru is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-theme-de is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-theme-fa is not set
+CONFIG_PACKAGE_luci-i18n-vantage-theme-pl=m
+# CONFIG_PACKAGE_luci-i18n-vantage-theme-ru is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-cn is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-tw is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-traffic-de is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-traffic-fa is not set
+CONFIG_PACKAGE_luci-i18n-vantage-traffic-pl=m
+# CONFIG_PACKAGE_luci-i18n-vantage-traffic-ru is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-traffic-zh-cn is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-traffic-zh-tw is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-updater-de is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-updater-fa is not set
+CONFIG_PACKAGE_luci-i18n-vantage-updater-pl=m
+# CONFIG_PACKAGE_luci-i18n-vantage-updater-ru is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-updater-zh-cn is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-updater-zh-tw is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-zh-cn is not set
+# CONFIG_PACKAGE_luci-i18n-vantage-zh-tw is not set
 # end of LuCI
 
 #
