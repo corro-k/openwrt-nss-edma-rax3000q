@@ -54,7 +54,13 @@ wifi_load() {
 	# pools would silently stay at their defaults. nss-dwmac-up sizes them
 	# after the arm, on every path.
 	modprobe ath11k_ahb 2>/dev/null
-	modprobe ath11k_pci 2>/dev/null
+	# IPQ5018/QCN6122 uses the AHB bus (ath11k_ahb). ath11k_pci is only
+	# the PCIe HIF for boards carrying a PCIe radio (e.g. QCN9074); probe
+	# it only when that kmod is installed so boards without it do not log
+	# a failed modprobe at boot.
+	if [ -e "/lib/modules/$(uname -r)/ath11k_pci.ko" ]; then
+		modprobe ath11k_pci 2>/dev/null
+	fi
 }
 
 # The DSA driver did the SerDes/uniphy bring-up at boot; take the switch

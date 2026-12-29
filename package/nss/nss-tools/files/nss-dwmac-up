@@ -160,8 +160,12 @@ wifi_load_now() {
   WIFI_LOADED_HERE=1
   # A PCIe radio (QCN9074/9024 on a board that has one) takes nss.enabled from
   # the module parameter at probe time too, so it has to be loaded here as
-  # well - not at boot. Absent on boards without one; ignore the failure.
-  modprobe ath11k_pci 2>/dev/null || true
+  # well - not at boot. Absent on boards without one (IPQ5018's QCN6122 is
+  # AHB, ath11k_ahb); only probe ath11k_pci when its kmod is installed so
+  # the missing module does not log a failed modprobe at every boot.
+  if [ -e "/lib/modules/$(uname -r)/ath11k_pci.ko" ]; then
+    modprobe ath11k_pci 2>/dev/null || true
+  fi
   echo "ath11k loaded on the $( [ "$offload" = 1 ] && echo NSS || echo host ) path"
 }
 

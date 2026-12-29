@@ -30,7 +30,13 @@ wifi_load_host() {
 	modprobe ath11k 2>/dev/null
 	[ -w $NSSOFF ] && echo 0 > $NSSOFF
 	modprobe ath11k_ahb 2>/dev/null
-	modprobe ath11k_pci 2>/dev/null
+	# IPQ5018/QCN6122 uses the AHB bus (ath11k_ahb). ath11k_pci is only
+	# the PCIe HIF for boards carrying a PCIe radio (e.g. QCN9074); probe
+	# it only when that kmod is installed so boards without it do not log
+	# a failed modprobe at boot.
+	if [ -e "/lib/modules/$(uname -r)/ath11k_pci.ko" ]; then
+		modprobe ath11k_pci 2>/dev/null
+	fi
 }
 
 start_service() {
@@ -72,7 +78,11 @@ start_service() {
 	[ -w $NSSOFF ] && echo "$wifi_offload" > $NSSOFF
 	/etc/init.d/qca-nss-pbuf start >/dev/null 2>&1
 	modprobe ath11k_ahb 2>/dev/null
-	modprobe ath11k_pci 2>/dev/null
+	# ath11k_pci is the PCIe HIF (QCN9074 etc.), not used by IPQ5018's
+	# AHB-attached QCN6122; only probe it when the module is installed.
+	if [ -e "/lib/modules/$(uname -r)/ath11k_pci.ko" ]; then
+		modprobe ath11k_pci 2>/dev/null
+	fi
 
 	procd_open_instance nss-up
 	procd_set_param command /usr/sbin/nss-up
