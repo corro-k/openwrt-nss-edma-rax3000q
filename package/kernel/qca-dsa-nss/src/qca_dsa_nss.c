@@ -45,6 +45,7 @@
 #include <linux/if_bridge.h>
 #include <linux/debugfs.h>
 #include <linux/seq_file.h>
+#include <linux/version.h>
 #include <linux/workqueue.h>
 #include <linux/rtnetlink.h>
 #include <linux/dsa/8021q.h>
@@ -64,6 +65,24 @@ int qca_dsa_nss_if_num(struct net_device *conduit, u16 vid);
 #define DSA_NSS_COALESCE_MS	100
 #define DSA_NSS_RETRY_MS	2000
 #define DSA_NSS_MAX_RETRIES	10
+
+/*
+ * Linux 7.4 marked system_wq deprecated ("use system_percpu_wq, this will
+ * be removed") and schedule[_delayed]_work() now queue on system_percpu_wq;
+ * using the old alias triggers pr_warn_once() in __queue_work(). dsa_nss_work
+ * only needs the ordinary unbound/default system queue, so use the 7.4+
+ * replacement here.
+ *
+ * Keep this compatibility block until the tree's kernel baseline is >= 7.4
+ * or OpenWrt main updates qca-dsa-nss to system_percpu_wq: once mainline has
+ * the same fix, follow that version and remove the version check (do not
+ * carry this local shim past the mainline conversion).
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+#define DSA_NSS_SYSTEM_WQ	system_percpu_wq
+#else
+#define DSA_NSS_SYSTEM_WQ	system_wq
+#endif
 
 struct dsa_nss_node {
 	u16 vid;
@@ -399,7 +418,7 @@ static void dsa_nss_work_fn(struct work_struct *work)
 static void dsa_nss_schedule(void)
 {
 	dsa_nss_retries = 0;
-	mod_delayed_work(system_wq, &dsa_nss_work,
+	mod_delayed_work(DSA_NSS_SYSTEM_WQ, &dsa_nss_work,
 			 msecs_to_jiffies(DSA_NSS_COALESCE_MS));
 }
 
